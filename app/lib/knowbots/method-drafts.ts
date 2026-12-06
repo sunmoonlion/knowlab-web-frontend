@@ -2,7 +2,12 @@ import { z } from 'zod'
 import {
   formalDraftSchema,
   formalMethodRefSchema,
+  formalMethodVariantBindingSchema,
+  formalSlotSourcePolicySchema,
   formalSourceSchema,
+  formalVersionSchema,
+  type FormalMethodVariantBinding,
+  type FormalSupplyRecipe,
 } from '@/contracts/formal-methods'
 import { requestJson } from '@/lib/common/api-client'
 import { parseFormalReply } from './formal-methods'
@@ -29,6 +34,23 @@ const parentGapSchema = z
   })
   .loose()
 
+const variantDraftItemSchema = z
+  .object({
+    method_id: z.uuid(),
+    request_id: z.uuid().nullable(),
+    revision: z.number().int().nonnegative(),
+    archetype: archetypeIdSchema.nullable().optional(),
+    method_kind: z.enum(['tool', 'expert']).optional(),
+    title: z.string(),
+    purpose: z.string(),
+    ready_to_freeze: z.boolean(),
+    unconfirmed_paths: z.array(z.string()).optional(),
+    variant: formalMethodVariantBindingSchema.nullable().optional(),
+    parent_gap: parentGapSchema.nullable().optional(),
+    updated_at: z.string().nullable(),
+  })
+  .loose()
+
 const draftSummarySchema = z
   .object({
     method_id: z.uuid(),
@@ -39,11 +61,14 @@ const draftSummarySchema = z
     title: z.string(),
     purpose: z.string(),
     ready_to_freeze: z.boolean(),
+    variant: formalMethodVariantBindingSchema.nullable().optional(),
+    variant_drafts: z.array(variantDraftItemSchema).optional(),
     parent_gap: parentGapSchema.nullable().optional(),
     updated_at: z.string().nullable(),
   })
   .loose()
 export type MethodDraftSummary = z.infer<typeof draftSummarySchema>
+export type VariantDraftSummary = z.infer<typeof variantDraftItemSchema>
 
 const projectedSlots = z
   .record(
@@ -54,17 +79,29 @@ const projectedSlots = z
         required: z.boolean(),
         schema: z.record(z.string(), z.unknown()),
         meaning: z.record(z.string(), z.string()),
+        source_policy: formalSlotSourcePolicySchema.optional(),
       }),
     }),
   )
-  .transform((slots) =>
-    Object.entries(slots).map(([name, { slot }]) => ({
-      name,
-      description: slot.description,
-      required: slot.required,
-      schema_type: typeof slot.schema.type === 'string' ? slot.schema.type : undefined,
-      domain_id: slot.meaning.domain_id,
-    })),
+  .transform(
+    (
+      slots,
+    ): {
+      name: string
+      description: string
+      required: boolean
+      schema_type?: string
+      domain_id?: string
+      source_policy_mode?: 'any' | 'verified_step' | 'pinned_material_lineage'
+    }[] =>
+      Object.entries(slots).map(([name, { slot }]) => ({
+        name,
+        description: slot.description,
+        required: slot.required,
+        schema_type: typeof slot.schema.type === 'string' ? slot.schema.type : undefined,
+        domain_id: slot.meaning.domain_id,
+        ...(slot.source_policy ? { source_policy_mode: slot.source_policy.mode } : {}),
+      })),
   )
 
 const projectionSchema = z.object({
@@ -81,6 +118,7 @@ const methodDraftDetailSchema = z
     workdraft_id: z.uuid(),
     revision: z.number().int().nonnegative(),
     draft_contract: z.record(z.string(), z.any()),
+    variant: formalMethodVariantBindingSchema.nullable().optional(),
     projection: projectionSchema,
     formal_method: formalDraftSchema.nullable().optional(),
     public_contract: z.record(z.string(), z.any()).nullable(),
@@ -233,3 +271,113 @@ export async function bindGapResolution(
     }),
   )
 }
+
+const methodVariantsReplySchema = z
+  .object({
+    method_id: z.uuid(),
+    frozen_variants: z.array(formalVersionSchema),
+    draft_variants: z.array(variantDraftItemSchema),
+  })
+  .loose()
+export type MethodVariantsOverview = z.infer<typeof methodVariantsReplySchema>
+
+export async function listMethodVariants(methodId: string, version?: number) {
+  const suffix = version != null ? `?version=${encodeURIComponent(String(version))}` : ''
+  return parseFormalReply(
+    methodVariantsReplySchema,
+    await requestJson(`/api/web/v1/method-units/${encodeURIComponent(methodId)}/variants${suffix}`),
+  )
+}
+
+export async function createMethodVariantDraft(
+  parentMethodId: string,
+  body: {
+    parent_version: number
+    variant_kind: 'direct' | 'supply'
+    label: string
+    supply_recipe?: FormalSupplyRecipe | Record<string, unknown> | null
+    applies_when?: string[]
+    title?: string
+    confirm_declaration?: boolean
+    variant_method_id?: string
+    revision?: number
+  },
+  csrfToken: string,
+) {
+  return parseFormalReply(
+    methodDraftDetailSchema,
+    await requestJson(
+      `/api/web/v1/method-drafts/${encodeURIComponent(parentMethodId)}/variants`,
+      {
+        method: 'POST',
+        csrfToken,
+        body,
+      },
+    ),
+  )
+}
+
+const rebindVariantsReplySchema = z
+  .object({
+    parent_reference: formalMethodRefSchema,
+    from_version: z.number().int().min(1),
+    rebound: z.array(
+      methodDraftDetailSchema.and(z.object({ next_version: z.number().int().min(1) })),
+    ),
+    skipped: z.array(
+      z
+        .object({
+          variant_method_id: z.uuid(),
+          label: z.string(),
+          reason: z.string(),
+        })
+        .loose(),
+    ),
+  })
+  .loose()
+export type RebindVariantsResult = z.infer<typeof rebindVariantsReplySchema>
+
+export async function rebindMethodVariants(
+  parentMethodId: string,
+  version: number,
+  body: { from_version?: number },
+  csrfToken: string,
+) {
+  return parseFormalReply(
+    rebindVariantsReplySchema,
+    await requestJson(
+      `/api/web/v1/method-units/${encodeURIComponent(parentMethodId)}/formal-versions/${version}/rebind-variants`,
+      {
+        method: 'POST',
+        csrfToken,
+        body,
+      },
+    ),
+  )
+}
+
+export async function injectSharedSupply(
+  methodId: string,
+  body: {
+    revision: number
+    target_step_ids: string[]
+    supply_recipe?: FormalSupplyRecipe | Record<string, unknown> | null
+    source_variant_ref?: z.infer<typeof formalMethodRefSchema> | null
+    shared_prefix?: string
+  },
+  csrfToken: string,
+) {
+  return parseFormalReply(
+    methodDraftDetailSchema,
+    await requestJson(
+      `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/shared-supply`,
+      {
+        method: 'POST',
+        csrfToken,
+        body,
+      },
+    ),
+  )
+}
+
+export type { FormalMethodVariantBinding, FormalSupplyRecipe }

@@ -262,6 +262,358 @@ describe('Method Studio & Author Method Directory', () => {
       ),
     )
   })
+
+  it('edits pure-tool SlotSourcePolicy and spawns / rebinds invocation variants on Freeze tab', async () => {
+    const allowedProducerId = '00000000-0000-4000-8000-000000000099'
+    const variantDraftId = '00000000-0000-4000-8000-000000000088'
+    const toolDetail: draftApi.MethodDraftDetail = {
+      method_id: REQUEST,
+      request_id: REQUEST,
+      workdraft_id: REQUEST,
+      revision: 1,
+      draft_contract: {
+        archetype_id: 'S1',
+        method_kind: 'tool',
+        title: '资产负债表平表核验 Q01',
+        purpose: '核验资产总计与负债权益合计差额',
+        applies_when: ['提供报表行'],
+        excludes: [],
+        expected_deliverables: [
+          {
+            promise_id: 'receipt',
+            summary: '核验回执',
+            expected_domain_id: 'audit.check_receipt',
+            expected_schema: { type: 'object' },
+            delivery_mode: 'always',
+          },
+        ],
+        procedure: {
+          kind: 'direct',
+          instructions: '计算差额',
+          stop_conditions: ['输入不合法'],
+          max_model_turns: 0,
+          implementation: {
+            kind: 'registered_script',
+            source: REQUEST,
+            version: '1',
+            digest: 'sha256:' + 'a'.repeat(64),
+            entry: 'q01.py',
+            requirement_ids: [],
+          },
+          inputs: {
+            rows: {
+              description: '标准化报表行',
+              schema: { type: 'array' },
+              required: true,
+              meaning: { domain_id: 'fin.statement.row', vocab_version: '1' },
+              on_missing: 'fail',
+            },
+          },
+          outputs: {
+            receipt: {
+              description: '核验回执',
+              schema: { type: 'object' },
+              required: true,
+              meaning: { domain_id: 'audit.check_receipt', vocab_version: '1' },
+              on_missing: 'fail',
+            },
+          },
+        },
+        validation_rules: [],
+      },
+      projection: {
+        public_inputs: [
+          {
+            name: 'rows',
+            description: '标准化报表行',
+            required: true,
+            domain_id: 'fin.statement.row',
+            schema_type: 'array',
+            source_policy_mode: 'pinned_material_lineage',
+          },
+        ],
+        what_to_return: [
+          {
+            name: 'receipt',
+            description: '核验回执',
+            required: true,
+            domain_id: 'audit.check_receipt',
+            schema_type: 'object',
+            source_policy_mode: undefined,
+          },
+        ],
+        missing_promise_sources: [],
+        unconfirmed_paths: [],
+        ready_to_freeze: true,
+      },
+      public_contract: null,
+      definition_digest: 'sha256:' + 'c'.repeat(64),
+      source: null,
+      allowed_callers: ['host'],
+      feedback: [],
+      provenance_verified: true,
+      provenance_issues: [],
+    }
+
+    vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
+      vocab_version: '1',
+      domains: [
+        { domain_id: 'fin.statement.row', label: '财务报表行' },
+        { domain_id: 'audit.check_receipt', label: '核验回执' },
+      ],
+      presets: ['tabular_rows'],
+      archetypes: ['S1'],
+    })
+    vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(toolDetail)
+    vi.spyOn(formalApi, 'formalSources').mockResolvedValue([])
+    vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
+      method_id: REQUEST,
+      frozen_variants: [],
+      draft_variants: [],
+    })
+    const patchSpy = vi.spyOn(draftApi, 'patchMethodDraft').mockResolvedValue({
+      ...toolDetail,
+      revision: 2,
+    })
+    const createVarSpy = vi.spyOn(draftApi, 'createMethodVariantDraft').mockResolvedValue({
+      ...toolDetail,
+      method_id: variantDraftId,
+    })
+    const rebindSpy = vi.spyOn(draftApi, 'rebindMethodVariants').mockResolvedValue({
+      parent_reference: {
+        method_id: REQUEST,
+        version: 2,
+        digest: 'sha256:' + 'c'.repeat(64),
+      },
+      from_version: 1,
+      rebound: [
+        {
+          ...toolDetail,
+          method_id: variantDraftId,
+          next_version: 2,
+          variant: {
+            variant_of: {
+              method_id: REQUEST,
+              version: 2,
+              digest: 'sha256:' + 'c'.repeat(64),
+            },
+            variant_kind: 'supply',
+            label: '从授权财报取数核验',
+          },
+        },
+      ],
+      skipped: [],
+    })
+    const pushSpy = vi.spyOn(router, 'push')
+
+    renderWith(
+      <MethodStudioEditor methodId={REQUEST} resume={{ version: '2' }} csrfToken={CSRF} />,
+    )
+    expect(await screen.findByText(/rows\(财务报表行\)\[受管资料溯源\]/)).toBeVisible()
+
+    // Step 2: Edit SlotSourcePolicy on pure tool input slot `rows`
+    fireEvent.click(screen.getByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
+    const modeSelect = await screen.findByLabelText(`${zh.studio.sourcePolicyMode} (rows)`)
+    fireEvent.change(modeSelect, { target: { value: 'pinned_material_lineage' } })
+    const allowInput = await screen.findByLabelText(`${zh.studio.allowedMethodIds} (rows)`)
+    fireEvent.change(allowInput, { target: { value: allowedProducerId } })
+    fireEvent.click(screen.getByRole('button', { name: zh.studio.saveProcedure }))
+
+    await waitFor(() =>
+      expect(patchSpy).toHaveBeenCalledWith(
+        REQUEST,
+        expect.objectContaining({
+          elements: expect.objectContaining({
+            procedure: expect.objectContaining({
+              inputs: expect.objectContaining({
+                rows: expect.objectContaining({
+                  source_policy: {
+                    mode: 'pinned_material_lineage',
+                    allowed_method_ids: [allowedProducerId],
+                  },
+                }),
+              }),
+            }),
+          }),
+        }),
+        CSRF,
+      ),
+    )
+
+    // Step 4: Spawn supply variant & trigger one-click rebind for v2
+    fireEvent.click(screen.getByRole('tab', { name: '4. ' + zh.studio.steps.freeze }))
+    expect(await screen.findByText(zh.studio.variantsPanelTitle)).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: zh.studio.rebindVariantsAction.replace('{version}', '2') }),
+    )
+    await waitFor(() => expect(rebindSpy).toHaveBeenCalledWith(REQUEST, 2, {}, CSRF))
+    expect(await screen.findByText(/从授权财报取数核验/)).toBeVisible()
+
+    fireEvent.change(screen.getByLabelText(zh.studio.variantKindLabel), {
+      target: { value: 'supply' },
+    })
+    const sampleRecipe = {
+      supply_steps: [
+        {
+          step_id: 'read_doc',
+          provider: {
+            method_id: allowedProducerId,
+            version: 1,
+            digest: 'sha256:' + 'd'.repeat(64),
+          },
+        },
+      ],
+      slot_map: { rows: { step_id: 'read_doc', output: 'rows' } },
+    }
+    fireEvent.change(screen.getByLabelText(zh.studio.variantRecipeInput), {
+      target: { value: JSON.stringify(sampleRecipe) },
+    })
+    fireEvent.click(screen.getByRole('button', { name: zh.studio.createVariantAction }))
+    await waitFor(() =>
+      expect(createVarSpy).toHaveBeenCalledWith(
+        REQUEST,
+        expect.objectContaining({
+          parent_version: 2,
+          variant_kind: 'supply',
+          supply_recipe: sampleRecipe,
+        }),
+        CSRF,
+      ),
+    )
+    expect(pushSpy).toHaveBeenCalledWith(`/studio/${variantDraftId}`)
+  })
+
+  it('injects shared upstream supply steps across M02 steps and surfaces unauthorized private supply alert', async () => {
+    const q01Id = '00000000-0000-4000-8000-000000000051'
+    const q02Id = '00000000-0000-4000-8000-000000000052'
+    const m02Detail: draftApi.MethodDraftDetail = {
+      method_id: REQUEST,
+      request_id: REQUEST,
+      workdraft_id: REQUEST,
+      revision: 3,
+      draft_contract: {
+        archetype_id: 'S1',
+        method_kind: 'expert',
+        title: '三表联合核验 M02',
+        purpose: '一次取数供 Q01 与 Q02 共用',
+        applies_when: ['提供财报'],
+        excludes: [],
+        expected_deliverables: [],
+        validation_rules: [],
+        procedure: {
+          kind: 'orchestration',
+          instructions: '联合核验',
+          steps: [
+            {
+              id: 'q01',
+              candidates: [{ method_id: q01Id, version: 1, digest: 'sha256:' + '1'.repeat(64) }],
+              select_when: '始终',
+              required_when: '始终',
+              always_required: true,
+              depends_on: [],
+              inputs: {},
+              outputs: {},
+              on_failure: 'fail',
+            },
+            {
+              id: 'q02',
+              candidates: [{ method_id: q02Id, version: 1, digest: 'sha256:' + '2'.repeat(64) }],
+              select_when: '始终',
+              required_when: '始终',
+              always_required: true,
+              depends_on: [],
+              inputs: {},
+              outputs: {},
+              on_failure: 'fail',
+            },
+          ],
+          exports: {},
+          max_depth: 3,
+          max_expansions: 8,
+          max_steps: 8,
+          max_replans: 0,
+        },
+      },
+      projection: {
+        public_inputs: [],
+        what_to_return: [],
+        missing_promise_sources: [],
+        unconfirmed_paths: [],
+        ready_to_freeze: false,
+      },
+      public_contract: null,
+      definition_digest: null,
+      source: null,
+      allowed_callers: ['host'],
+      feedback: [],
+      provenance_verified: true,
+      provenance_issues: [],
+    }
+
+    vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
+      vocab_version: '1',
+      domains: [],
+      presets: [],
+      archetypes: ['S1'],
+    })
+    vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(m02Detail)
+    vi.spyOn(formalApi, 'formalSources').mockResolvedValue([])
+    vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
+      method_id: q01Id,
+      frozen_variants: [],
+      draft_variants: [],
+    })
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ incubations: [] }))
+
+    const { ApiClientError } = await import('@/lib/common/api-client')
+    const injectSpy = vi
+      .spyOn(draftApi, 'injectSharedSupply')
+      .mockRejectedValueOnce(
+        new ApiClientError(400, {
+          code: 'supply_provider_unauthorized',
+          message_key: 'studio.supplyProviderUnauthorized',
+          retryable: false,
+          correlation_id: REQUEST,
+        }),
+      )
+      .mockResolvedValueOnce({ ...m02Detail, revision: 4 })
+
+    renderWith(<MethodStudioEditor methodId={REQUEST} csrfToken={CSRF} />)
+    fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
+    expect(await screen.findByText(zh.studio.sharedSupplyTitle)).toBeVisible()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'q01' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'q02' }))
+    const recipe = {
+      supply_steps: [
+        {
+          step_id: 'read_doc',
+          provider: { method_id: q01Id, version: 1, digest: 'sha256:' + '3'.repeat(64) },
+        },
+      ],
+      slot_map: { rows: { step_id: 'read_doc', output: 'rows' } },
+    }
+    fireEvent.change(screen.getByLabelText(zh.studio.sharedSupplyRecipeJson), {
+      target: { value: JSON.stringify(recipe) },
+    })
+    fireEvent.click(screen.getByRole('button', { name: zh.studio.applySharedSupply }))
+
+    expect(await screen.findByText(zh.studio.supplyProviderUnauthorized)).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: zh.studio.applySharedSupply }))
+    await waitFor(() =>
+      expect(injectSpy).toHaveBeenLastCalledWith(
+        REQUEST,
+        {
+          revision: 3,
+          target_step_ids: ['q01', 'q02'],
+          supply_recipe: recipe,
+          shared_prefix: 'shared_supply',
+        },
+        CSRF,
+      ),
+    )
+  })
 })
 
 it.each([0, 1.5, 1000000])('rejects invalid frozen version %s before sending the command', async version => {

@@ -847,7 +847,15 @@
     },
     "tryInWorkbench": "Try in KnowBench",
     "bindInstallation": "Bind local installation",
-    "chooseInstallation": "Choose installation"
+    "chooseInstallation": "Choose installation",
+    "manageVariants": "Invocation modes",
+    "variantsLoading": "Loading invocation modes…",
+    "noVariantsYet": "No invocation modes for this version yet.",
+    "frozenVariantTag": "Frozen mode v{version}",
+    "draftVariantTag": "Mode draft rev {revision}",
+    "openVariantDraft": "Open in Studio",
+    "quickDirectVariant": "Create direct-input mode draft",
+    "defaultDirectVariantLabel": "Pass structured inputs directly"
   },
   "studio": {
     "handoffFeedback": "Feedback from the workbench",
@@ -989,6 +997,56 @@
     "cl1Pending": "C-L1 awaiting author confirmation",
     "viewInputs": "View A · Public inputs (public_inputs)",
     "viewReturns": "View B · Deliverables (what_to_return)",
-    "none": "None"
+    "none": "None",
+    "attachedVariantsTitle": "Attached invocation mode drafts ({count})",
+    "variantBanner": "Editing “{kind}” invocation mode for parent tool v{version}: {label}",
+    "openParentTool": "View parent tool",
+    "variantKind": {
+      "direct": "Direct input",
+      "supply": "Upstream supply"
+    },
+    "toolInputsPolicyTitle": "Tool input slots & provenance policy (SlotSourcePolicy)",
+    "toolInputsPolicyHint": "Pure tools stay zero-dependency leaves. Declare slot provenance constraints here and spawn supply invocation modes on the Freeze tab.",
+    "addToolInputSlot": "Add input slot",
+    "inputSlotName": "Input slot ID",
+    "slotDescription": "Slot description",
+    "sourcePolicyMode": "Provenance policy mode",
+    "sourcePolicy": {
+      "any": "Unrestricted (caller may pass values directly)",
+      "verified_step": "Must come from a verified upstream step (verified_step)",
+      "pinned_material_lineage": "Must trace to pinned KnowBase material lineage (pinned_material_lineage)"
+    },
+    "sourcePolicyShort": {
+      "verified_step": "Verified step",
+      "pinned_material_lineage": "Pinned material"
+    },
+    "allowedMethodIds": "Allowed producer method IDs (optional, comma-separated UUIDs)",
+    "sharedSupplyTitle": "Inject shared upstream supply steps",
+    "sharedSupplyHint": "Select target tool steps that share the same upstream data fetch chain, pick a supply mode or enter a recipe, and deduplicate shared supply steps automatically.",
+    "sharedSupplyTargetSteps": "Target steps sharing upstream supply",
+    "sharedSupplySourceSelect": "Reuse frozen supply mode (optional)",
+    "sharedSupplyCustomOption": "Enter / paste SupplyRecipeSpec JSON",
+    "sharedSupplyPrefix": "Shared step prefix",
+    "sharedSupplyRecipeJson": "Supply recipe (SupplyRecipeSpec JSON)",
+    "sharedSupplyInvalidJson": "Invalid SupplyRecipeSpec JSON.",
+    "applySharedSupply": "Inject shared supply steps",
+    "sharedSupplyApplied": "Injected shared upstream supply steps into draft revision {revision}.",
+    "supplyProviderUnauthorized": "The original supply step belongs to another author's private internal asset and cannot be decomposed here. Build your own upstream supply recipe using your own or public methods.",
+    "variantsPanelTitle": "Invocation modes (thin-expert variants & co-listing)",
+    "variantsPanelHint": "Pure tools stay decoupled from data fetching. After freezing a tool version, spawn Direct or Supply thin-expert modes that co-list under a single market card.",
+    "existingFrozenVariants": "Frozen invocation modes",
+    "existingDraftVariants": "In-progress mode drafts",
+    "openVariantStudio": "Open mode in Studio",
+    "variantParentVersion": "Parent tool version",
+    "variantKindLabel": "Invocation mode kind",
+    "variantLabelInput": "Invocation mode label",
+    "defaultDirectLabel": "Pass structured data directly",
+    "defaultSupplyLabel": "Fetch and standardize from authorized material",
+    "variantAppliesInput": "Applicable conditions for this mode (one per line, subject to C-L1 confirmation)",
+    "variantRecipeInput": "Upstream supply recipe (SupplyRecipeSpec JSON)",
+    "variantRecipeInvalid": "Enter a valid SupplyRecipeSpec JSON object.",
+    "createVariantAction": "Create invocation mode draft",
+    "rebindVariantsAction": "Rebind prior invocation modes to version {version}",
+    "rebindSummary": "Rebound {rebound} invocation mode draft(s) ({skipped} skipped)."
   }
 }

@@ -13,6 +13,19 @@ export const formalMethodRefSchema = z
     digest,
   })
   .strict()
+export const formalSlotSourcePolicySchema = z
+  .object({
+    mode: z.enum(['any', 'verified_step', 'pinned_material_lineage']).default('any'),
+    allowed_method_ids: z.array(z.uuid()).max(32).optional(),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      (!v.allowed_method_ids || new Set(v.allowed_method_ids).size === v.allowed_method_ids.length) &&
+      !(v.mode === 'any' && v.allowed_method_ids && v.allowed_method_ids.length > 0),
+  )
+export type FormalSlotSourcePolicy = z.infer<typeof formalSlotSourcePolicySchema>
+
 const slot = z
   .object({
     description: text,
@@ -20,6 +33,7 @@ const slot = z
     required: z.boolean(),
     meaning: z.record(name, text),
     on_missing: z.enum(['pause', 'fail', 'omit']),
+    source_policy: formalSlotSourcePolicySchema.optional(),
   })
   .strict()
 export const formalValueSlotSchema = slot
@@ -332,6 +346,51 @@ export const formalSourceSchema = implementation
       .optional(),
   })
   .strict()
+const supplyInputSource = z.discriminatedUnion('source', [
+  formalCallerBindingSchema,
+  z.object({ source: z.literal('step'), step: name, output: name, lens: lens.optional() }).strict(),
+  z.object({ source: z.literal('literal'), value: z.unknown() }).strict(),
+])
+
+export const formalSupplyRecipeSchema = z
+  .object({
+    supply_steps: z
+      .array(
+        z
+          .object({
+            step_id: name,
+            provider: formalMethodRefSchema,
+            inputs: z.record(name, supplyInputSource).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(16),
+    slot_map: z.record(
+      name,
+      z
+        .object({
+          step_id: name,
+          output: name,
+          lens: lens.optional(),
+        })
+        .strict(),
+    ),
+    inlined_chain: z.boolean().optional(),
+  })
+  .strict()
+export type FormalSupplyRecipe = z.infer<typeof formalSupplyRecipeSchema>
+
+export const formalMethodVariantBindingSchema = z
+  .object({
+    variant_of: formalMethodRefSchema,
+    variant_kind: z.enum(['direct', 'supply']),
+    label: text,
+    supply_recipe: formalSupplyRecipeSchema.nullable().optional(),
+  })
+  .strict()
+export type FormalMethodVariantBinding = z.infer<typeof formalMethodVariantBindingSchema>
+
 export const formalDraftSchema = z
   .object({
     definition: formalDefinitionSchema,
@@ -341,8 +400,17 @@ export const formalDraftSchema = z
       .min(1)
       .max(2)
       .refine((v) => new Set(v).size === v.length),
+    variant: formalMethodVariantBindingSchema.nullable().optional(),
   })
   .strict()
+  .refine(
+    (v) =>
+      !v.variant ||
+      (v.definition.procedure.kind === 'orchestration' &&
+        v.source === null &&
+        v.allowed_callers.length === 1 &&
+        v.allowed_callers[0] === 'host'),
+  )
 export type FormalDefinition = z.infer<typeof formalDefinitionSchema>
 export type FormalSource = z.infer<typeof formalSourceSchema>
 export type FormalDraft = z.infer<typeof formalDraftSchema>

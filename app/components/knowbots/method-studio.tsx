@@ -28,16 +28,22 @@ import {
 import {
   bindGapResolution,
   createMethodDraft,
+  createMethodVariantDraft,
   deleteMethodDraft,
   ensureMethodDraftRuntimeAnchor,
   fetchMethodDraft,
   fetchSlotVocabulary,
+  injectSharedSupply,
   listMethodDrafts,
+  listMethodVariants,
   patchMethodDraft,
+  rebindMethodVariants,
   spawnGapChild,
   type ArchetypeId,
+  type FormalMethodVariantBinding,
   type MethodDraftDetail,
   type MethodDraftSummary,
+  type RebindVariantsResult,
 } from '@/lib/knowbots/method-drafts'
 import { FormalMethodExecution } from './formal-method-execution'
 import { SelectionPanel } from './selection-panel'
@@ -293,6 +299,26 @@ export function MethodStudioHome({
                     </span>
                   ) : null}
                 </div>
+                {d.variant_drafts && d.variant_drafts.length > 0 ? (
+                  <div className="bg-muted/30 space-y-1 rounded-lg border p-2.5 text-xs">
+                    <strong className="block">
+                      {t('attachedVariantsTitle', { count: d.variant_drafts.length })}
+                    </strong>
+                    <ul className="space-y-1">
+                      {d.variant_drafts.map((vd) => (
+                        <li key={vd.method_id} className="flex items-center justify-between gap-2">
+                          <Link href={`/studio/${vd.method_id}`} className="underline">
+                            {vd.variant?.label ?? vd.title}
+                          </Link>
+                          <span className="text-muted-foreground">
+                            {vd.variant ? t(`variantKind.${vd.variant.variant_kind}`) : ''} · rev{' '}
+                            {vd.revision}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -470,6 +496,7 @@ function StudioForm({
   const t = useTranslations('studio')
   const client = useQueryClient()
   const raw = detail.draft_contract as RawObj
+  const variantMeta = (detail.variant ?? raw.variant ?? null) as FormalMethodVariantBinding | null
   const [title, setTitle] = useState<string>(String(raw.title ?? ''))
   const [purpose, setPurpose] = useState<string>(String(raw.purpose ?? ''))
   const [appliesText, setAppliesText] = useState<string>(
@@ -541,6 +568,56 @@ function StudioForm({
   const [frozenVersion, setFrozenVersion] = useState<FormalVersion | null>(null)
   const [selfListingState, setSelfListingState] = useState<string | null>(null)
   const [boundParent, setBoundParent] = useState(false)
+  const [selectedSupplyStepIds, setSelectedSupplyStepIds] = useState<string[]>([])
+  const [sharedSupplyVariantKey, setSharedSupplyVariantKey] = useState('')
+  const [sharedSupplyPrefix, setSharedSupplyPrefix] = useState('shared_supply')
+  const [sharedSupplyRecipeJson, setSharedSupplyRecipeJson] = useState('')
+  const [sharedSupplyJsonError, setSharedSupplyJsonError] = useState(false)
+  const [supplyUnauthorized, setSupplyUnauthorized] = useState(false)
+  const [variantParentVersion, setVariantParentVersion] = useState<number | null>(null)
+  const [newVariantKind, setNewVariantKind] = useState<'direct' | 'supply'>('direct')
+  const [newVariantLabel, setNewVariantLabel] = useState('')
+  const [newVariantApplies, setNewVariantApplies] = useState('')
+  const [newVariantRecipeJson, setNewVariantRecipeJson] = useState('')
+  const [newVariantJsonError, setNewVariantJsonError] = useState(false)
+  const [rebindResult, setRebindResult] = useState<RebindVariantsResult | null>(null)
+
+  const variantsQuery = useQuery({
+    queryKey: ['method-variants', detail.method_id],
+    queryFn: () => listMethodVariants(detail.method_id),
+    enabled: stepTab === 'freeze' && raw.method_kind === 'tool' && !variantMeta,
+    retry: false,
+  })
+
+  const stepCandidateIds = Array.from(
+    new Set<string>(
+      (procedure?.steps ?? [])
+        .flatMap((s: RawObj) => (s.candidates ?? []).map((c: RawObj) => String(c.method_id ?? '')))
+        .filter(Boolean),
+    ),
+  )
+
+  const stepSupplyVariantsQuery = useQuery({
+    queryKey: ['step-supply-variants', detail.method_id, ...stepCandidateIds],
+    queryFn: async () => {
+      const lists = await Promise.all(
+        stepCandidateIds.map((id) => listMethodVariants(id).catch(() => null)),
+      )
+      return lists.flatMap((res) =>
+        (res?.frozen_variants ?? []).filter(
+          (fv) =>
+            (fv.provenance as RawObj)?.variant?.variant_kind === 'supply' &&
+            (fv.provenance as RawObj)?.variant?.supply_recipe,
+        ),
+      )
+    },
+    enabled:
+      stepTab === 'procedure' &&
+      raw.method_kind === 'expert' &&
+      !variantMeta &&
+      stepCandidateIds.length > 0,
+    retry: false,
+  })
 
   const sourcesQuery = useQuery({
     queryKey: ['studio-sources', detail.request_id],
@@ -705,6 +782,123 @@ function StudioForm({
     onError: (exc) => setError(errorCode(exc)),
   })
 
+  const applySharedSupplyMut = useMutation({
+    mutationFn: async () => {
+      setSupplyUnauthorized(false)
+      setSharedSupplyJsonError(false)
+      const foundVariant = (stepSupplyVariantsQuery.data ?? []).find(
+        (fv) => `${fv.method_id}@${fv.version}` === sharedSupplyVariantKey,
+      )
+      let parsedRecipe: Record<string, unknown> | undefined
+      if (!foundVariant) {
+        try {
+          parsedRecipe = JSON.parse(sharedSupplyRecipeJson)
+          if (!parsedRecipe || typeof parsedRecipe !== 'object' || Array.isArray(parsedRecipe))
+            throw new Error('invalid_recipe')
+        } catch {
+          setSharedSupplyJsonError(true)
+          throw new Error('invalid_recipe_json')
+        }
+      }
+      return injectSharedSupply(
+        detail.method_id,
+        {
+          revision: detail.revision,
+          target_step_ids: selectedSupplyStepIds,
+          ...(foundVariant
+            ? {
+                source_variant_ref: {
+                  method_id: foundVariant.method_id,
+                  version: foundVariant.version,
+                  digest: foundVariant.digest,
+                },
+              }
+            : { supply_recipe: parsedRecipe }),
+          shared_prefix: sharedSupplyPrefix.trim() || 'shared_supply',
+        },
+        csrfToken,
+      )
+    },
+    onSuccess: (saved) => {
+      setError(null)
+      setSupplyUnauthorized(false)
+      setProcedure(
+        saved.draft_contract.procedure ? structuredClone(saved.draft_contract.procedure) : null,
+      )
+      setGraphJson(null)
+      setNotice(t('sharedSupplyApplied', { revision: saved.revision }))
+      onUpdated(saved)
+    },
+    onError: (exc) => {
+      if (exc instanceof Error && exc.message === 'invalid_recipe_json') return
+      const code = errorCode(exc)
+      if (code === 'supply_provider_unauthorized') setSupplyUnauthorized(true)
+      setError(code)
+    },
+  })
+
+  const createVariantMut = useMutation({
+    mutationFn: async () => {
+      setNewVariantJsonError(false)
+      const targetVer = variantParentVersion ?? frozenVersion?.version ?? versionNo
+      let recipe: Record<string, unknown> | undefined
+      if (newVariantKind === 'supply') {
+        try {
+          recipe = JSON.parse(newVariantRecipeJson)
+          if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe))
+            throw new Error('invalid_recipe')
+        } catch {
+          setNewVariantJsonError(true)
+          throw new Error('invalid_variant_recipe_json')
+        }
+      }
+      const appliesLines = newVariantApplies
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      const defaultLabel =
+        newVariantKind === 'direct' ? t('defaultDirectLabel') : t('defaultSupplyLabel')
+      return createMethodVariantDraft(
+        detail.method_id,
+        {
+          parent_version: targetVer,
+          variant_kind: newVariantKind,
+          label: newVariantLabel.trim() || defaultLabel,
+          ...(recipe ? { supply_recipe: recipe } : {}),
+          ...(appliesLines.length > 0 ? { applies_when: appliesLines } : {}),
+        },
+        csrfToken,
+      )
+    },
+    onSuccess: async (created) => {
+      setError(null)
+      await client.invalidateQueries({ queryKey: ['method-variants', detail.method_id] })
+      await client.invalidateQueries({ queryKey: ['method-drafts'] })
+      onNavigate(`/studio/${created.method_id}`)
+    },
+    onError: (exc) => {
+      if (exc instanceof Error && exc.message === 'invalid_variant_recipe_json') return
+      setError(errorCode(exc))
+    },
+  })
+
+  const rebindVariantsMut = useMutation({
+    mutationFn: async () => {
+      const targetVer = frozenVersion?.version ?? versionNo
+      return rebindMethodVariants(detail.method_id, targetVer, {}, csrfToken)
+    },
+    onSuccess: async (res) => {
+      setError(null)
+      setRebindResult(res)
+      setNotice(
+        t('rebindSummary', { rebound: res.rebound.length, skipped: res.skipped.length }),
+      )
+      await client.invalidateQueries({ queryKey: ['method-variants', detail.method_id] })
+      await client.invalidateQueries({ queryKey: ['method-drafts'] })
+    },
+    onError: (exc) => setError(errorCode(exc)),
+  })
+
   const canFreeze =
     Number.isInteger(versionNo) &&
     versionNo >= 1 &&
@@ -741,6 +935,19 @@ function StudioForm({
               {t('fractalGapBanner', { step: detail.parent_gap.step_id })} ·{' '}
               <Link href={`/studio/${detail.parent_gap.parent_method_id}`} className="underline">
                 {t('openParentDraft')}
+              </Link>
+            </span>
+          ) : null}
+          {variantMeta ? (
+            <span className="rounded-md bg-sky-100 px-2.5 py-1 text-xs text-sky-950 dark:bg-sky-950 dark:text-sky-100">
+              {t('variantBanner', {
+                kind: t(`variantKind.${variantMeta.variant_kind}`),
+                label: variantMeta.label,
+                version: variantMeta.variant_of.version,
+              })}{' '}
+              ·{' '}
+              <Link href={`/studio/${variantMeta.variant_of.method_id}`} className="underline">
+                {t('openParentTool')}
               </Link>
             </span>
           ) : null}
@@ -809,6 +1016,7 @@ function StudioForm({
                   <label key={c} className="flex items-center gap-1.5">
                     <input
                       type="checkbox"
+                      disabled={!!variantMeta && c === 'model'}
                       checked={callers.includes(c)}
                       onChange={(e) =>
                         setCallers(
@@ -1158,6 +1366,156 @@ function StudioForm({
                   ))}
                 </select>
               </label>
+
+              <div className="space-y-3 rounded-lg border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-semibold">{t('toolInputsPolicyTitle')}</h4>
+                    <p className="text-muted-foreground text-xs">{t('toolInputsPolicyHint')}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const currentInputs = { ...(procedure?.inputs ?? {}) }
+                      const slotId = `input_${Object.keys(currentInputs).length + 1}`
+                      currentInputs[slotId] = {
+                        description: '输入数据槽',
+                        schema: { type: 'object' },
+                        required: true,
+                        meaning: {
+                          domain_id: domains[0]?.domain_id ?? 'core.record.object',
+                          vocab_version: '1',
+                        },
+                        on_missing: 'fail',
+                      }
+                      setProcedure({ ...(procedure ?? { kind: 'direct' }), inputs: currentInputs })
+                    }}
+                  >
+                    {t('addToolInputSlot')}
+                  </Button>
+                </div>
+                {Object.entries((procedure?.inputs ?? {}) as Record<string, RawObj>).map(
+                  ([slotName, slotSpec]) => {
+                    const policyMode: string = slotSpec?.source_policy?.mode ?? 'any'
+                    const allowedIdsText: string = Array.isArray(
+                      slotSpec?.source_policy?.allowed_method_ids,
+                    )
+                      ? slotSpec.source_policy.allowed_method_ids.join(', ')
+                      : ''
+                    const updateSlot = (patch: RawObj) => {
+                      const nextSlot = { ...slotSpec, ...patch }
+                      if (!nextSlot.source_policy || nextSlot.source_policy.mode === 'any') {
+                        delete nextSlot.source_policy
+                      }
+                      setProcedure({
+                        ...(procedure ?? {}),
+                        inputs: {
+                          ...(procedure?.inputs ?? {}),
+                          [slotName]: nextSlot,
+                        },
+                      })
+                    }
+                    return (
+                      <div
+                        key={slotName}
+                        className="grid gap-2 rounded-lg border p-3 text-xs sm:grid-cols-2"
+                      >
+                        <label>
+                          {t('inputSlotName')}
+                          <input className={inputCls} value={slotName} readOnly />
+                        </label>
+                        <label>
+                          {t('domainVocabulary')}
+                          <select
+                            className={inputCls}
+                            value={slotSpec?.meaning?.domain_id ?? 'core.record.object'}
+                            onChange={(e) =>
+                              updateSlot({
+                                meaning: {
+                                  ...(slotSpec?.meaning ?? { vocab_version: '1' }),
+                                  domain_id: e.target.value,
+                                },
+                              })
+                            }
+                          >
+                            {domains.map((d) => (
+                              <option key={d.domain_id} value={d.domain_id}>
+                                {d.label} ({d.domain_id})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="sm:col-span-2">
+                          {t('slotDescription')} ({slotName})
+                          <input
+                            className={inputCls}
+                            value={String(slotSpec?.description ?? '')}
+                            onChange={(e) => updateSlot({ description: e.target.value })}
+                          />
+                        </label>
+                        <label className="sm:col-span-2">
+                          {t('sourcePolicyMode')} ({slotName})
+                          <select
+                            className={inputCls}
+                            value={policyMode}
+                            onChange={(e) => {
+                              const nextMode = e.target.value
+                              if (nextMode === 'any') {
+                                updateSlot({ source_policy: undefined })
+                              } else {
+                                updateSlot({
+                                  source_policy: {
+                                    mode: nextMode,
+                                    ...(slotSpec?.source_policy?.allowed_method_ids?.length
+                                      ? {
+                                          allowed_method_ids:
+                                            slotSpec.source_policy.allowed_method_ids,
+                                        }
+                                      : {}),
+                                  },
+                                })
+                              }
+                            }}
+                          >
+                            <option value="any">{t('sourcePolicy.any')}</option>
+                            <option value="verified_step">
+                              {t('sourcePolicy.verified_step')}
+                            </option>
+                            <option value="pinned_material_lineage">
+                              {t('sourcePolicy.pinned_material_lineage')}
+                            </option>
+                          </select>
+                        </label>
+                        {policyMode !== 'any' ? (
+                          <label className="sm:col-span-2">
+                            {t('allowedMethodIds')} ({slotName})
+                            <input
+                              className={`${inputCls} font-mono`}
+                              value={allowedIdsText}
+                              placeholder="00000000-0000-4000-8000-000000000001"
+                              onChange={(e) => {
+                                const ids = e.target.value
+                                  .split(/[,\s]+/)
+                                  .map((x) => x.trim())
+                                  .filter(Boolean)
+                                updateSlot({
+                                  source_policy: {
+                                    mode: policyMode,
+                                    ...(ids.length > 0 ? { allowed_method_ids: ids } : {}),
+                                  },
+                                })
+                              }}
+                            />
+                          </label>
+                        ) : null}
+                      </div>
+                    )
+                  },
+                )}
+              </div>
+
               <Button
                 type="button"
                 disabled={saveContract.isPending}
@@ -1328,6 +1686,105 @@ function StudioForm({
                   {t('saveProcedure')}
                 </Button>
               </div>
+
+              {!variantMeta && (procedure?.steps?.length ?? 0) > 0 ? (
+                <div className="space-y-3 rounded-lg border p-4 text-xs lg:col-span-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">{t('sharedSupplyTitle')}</h3>
+                    <p className="text-muted-foreground mt-0.5">{t('sharedSupplyHint')}</p>
+                  </div>
+                  <fieldset className="space-y-1.5">
+                    <legend className="font-medium">{t('sharedSupplyTargetSteps')}</legend>
+                    <div className="flex flex-wrap gap-3">
+                      {(procedure?.steps ?? []).map((s: RawObj) => (
+                        <label key={s.id} className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={selectedSupplyStepIds.includes(s.id)}
+                            onChange={(e) =>
+                              setSelectedSupplyStepIds(
+                                e.target.checked
+                                  ? [...selectedSupplyStepIds, s.id]
+                                  : selectedSupplyStepIds.filter((id) => id !== s.id),
+                              )
+                            }
+                          />
+                          <span>{s.id}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label>
+                      {t('sharedSupplySourceSelect')}
+                      <select
+                        className={inputCls}
+                        value={sharedSupplyVariantKey}
+                        onChange={(e) => setSharedSupplyVariantKey(e.target.value)}
+                      >
+                        <option value="">{t('sharedSupplyCustomOption')}</option>
+                        {(stepSupplyVariantsQuery.data ?? []).map((fv) => {
+                          const vb = (fv.provenance as RawObj)?.variant
+                          return (
+                            <option
+                              key={`${fv.method_id}@${fv.version}`}
+                              value={`${fv.method_id}@${fv.version}`}
+                            >
+                              {vb?.label ?? fv.definition.capability_declaration.title} (v
+                              {fv.version})
+                            </option>
+                          )
+                        })}
+                      </select>
+                    </label>
+                    <label>
+                      {t('sharedSupplyPrefix')}
+                      <input
+                        className={inputCls}
+                        value={sharedSupplyPrefix}
+                        onChange={(e) => setSharedSupplyPrefix(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {!sharedSupplyVariantKey ? (
+                    <label className="block">
+                      {t('sharedSupplyRecipeJson')}
+                      <textarea
+                        rows={4}
+                        className={`${inputCls} font-mono`}
+                        value={sharedSupplyRecipeJson}
+                        onChange={(e) => {
+                          setSharedSupplyRecipeJson(e.target.value)
+                          setSharedSupplyJsonError(false)
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                  {sharedSupplyJsonError ? (
+                    <p role="alert" className="text-destructive">
+                      {t('sharedSupplyInvalidJson')}
+                    </p>
+                  ) : null}
+                  {supplyUnauthorized ? (
+                    <p role="alert" className="text-destructive">
+                      {t('supplyProviderUnauthorized')}
+                    </p>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      applySharedSupplyMut.isPending ||
+                      selectedSupplyStepIds.length === 0 ||
+                      (!sharedSupplyVariantKey && !sharedSupplyRecipeJson.trim())
+                    }
+                    onClick={() => applySharedSupplyMut.mutate()}
+                  >
+                    {t('applySharedSupply')}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
         </section>
@@ -1469,6 +1926,184 @@ function StudioForm({
               {selfListingState ? <p role="status">{selfListingState}</p> : null}
             </div>
           ) : null}
+
+          {raw.method_kind === 'tool' && !variantMeta ? (
+            <div className="space-y-4 border-t pt-4">
+              <div>
+                <h3 className="font-semibold">{t('variantsPanelTitle')}</h3>
+                <p className="text-muted-foreground mt-1 text-xs">{t('variantsPanelHint')}</p>
+              </div>
+
+              {(variantsQuery.data?.frozen_variants.length ?? 0) > 0 ? (
+                <div className="space-y-1.5 text-xs">
+                  <strong>{t('existingFrozenVariants')}</strong>
+                  <ul className="space-y-1">
+                    {variantsQuery.data!.frozen_variants.map((fv) => {
+                      const vb = (fv.provenance as RawObj)?.variant
+                      return (
+                        <li
+                          key={`${fv.method_id}:${fv.version}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
+                        >
+                          <span>
+                            <strong>{vb?.label ?? fv.definition.capability_declaration.title}</strong>{' '}
+                            · v{fv.version} ·{' '}
+                            {vb?.variant_kind ? t(`variantKind.${vb.variant_kind}`) : ''}
+                          </span>
+                          <span className="text-muted-foreground">
+                            parent v{vb?.variant_of?.version ?? 1}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+
+              {(variantsQuery.data?.draft_variants.length ?? 0) > 0 ? (
+                <div className="space-y-1.5 text-xs">
+                  <strong>{t('existingDraftVariants')}</strong>
+                  <ul className="space-y-1">
+                    {variantsQuery.data!.draft_variants.map((dv) => (
+                      <li
+                        key={dv.method_id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
+                      >
+                        <span>
+                          <strong>{dv.variant?.label ?? dv.title}</strong> · rev {dv.revision} ·{' '}
+                          {dv.variant ? t(`variantKind.${dv.variant.variant_kind}`) : ''}
+                        </span>
+                        <Link href={`/studio/${dv.method_id}`} className="underline">
+                          {t('openVariantStudio')}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 rounded-lg border p-3 text-xs sm:grid-cols-2">
+                <label>
+                  {t('variantParentVersion')}
+                  <input
+                    type="number"
+                    min={1}
+                    className={inputCls}
+                    value={variantParentVersion ?? frozenVersion?.version ?? versionNo}
+                    onChange={(e) => setVariantParentVersion(Number(e.target.value))}
+                  />
+                </label>
+                <label>
+                  {t('variantKindLabel')}
+                  <select
+                    className={inputCls}
+                    value={newVariantKind}
+                    onChange={(e) => setNewVariantKind(e.target.value as 'direct' | 'supply')}
+                  >
+                    <option value="direct">{t('variantKind.direct')}</option>
+                    <option value="supply">{t('variantKind.supply')}</option>
+                  </select>
+                </label>
+                <label className="sm:col-span-2">
+                  {t('variantLabelInput')}
+                  <input
+                    className={inputCls}
+                    value={newVariantLabel}
+                    placeholder={
+                      newVariantKind === 'direct'
+                        ? t('defaultDirectLabel')
+                        : t('defaultSupplyLabel')
+                    }
+                    onChange={(e) => setNewVariantLabel(e.target.value)}
+                  />
+                </label>
+                <label className="sm:col-span-2">
+                  {t('variantAppliesInput')}
+                  <textarea
+                    rows={2}
+                    className={inputCls}
+                    value={newVariantApplies}
+                    onChange={(e) => setNewVariantApplies(e.target.value)}
+                  />
+                </label>
+                {newVariantKind === 'supply' ? (
+                  <label className="sm:col-span-2">
+                    {t('variantRecipeInput')}
+                    <textarea
+                      rows={4}
+                      className={`${inputCls} font-mono`}
+                      value={newVariantRecipeJson}
+                      onChange={(e) => {
+                        setNewVariantRecipeJson(e.target.value)
+                        setNewVariantJsonError(false)
+                      }}
+                    />
+                  </label>
+                ) : null}
+                {newVariantJsonError ? (
+                  <p role="alert" className="text-destructive sm:col-span-2">
+                    {t('variantRecipeInvalid')}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-2 sm:col-span-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={createVariantMut.isPending}
+                    onClick={() => createVariantMut.mutate()}
+                  >
+                    {t('createVariantAction')}
+                  </Button>
+                  {(frozenVersion?.version ?? versionNo) > 1 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={rebindVariantsMut.isPending}
+                      onClick={() => rebindVariantsMut.mutate()}
+                    >
+                      {t('rebindVariantsAction', {
+                        version: frozenVersion?.version ?? versionNo,
+                      })}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              {rebindResult ? (
+                <div className="rounded-lg border p-3 text-xs">
+                  <p className="font-medium">
+                    {t('rebindSummary', {
+                      rebound: rebindResult.rebound.length,
+                      skipped: rebindResult.skipped.length,
+                    })}
+                  </p>
+                  {rebindResult.rebound.length > 0 ? (
+                    <ul className="mt-1.5 space-y-1">
+                      {rebindResult.rebound.map((rv) => (
+                        <li key={rv.method_id}>
+                          <Link href={`/studio/${rv.method_id}`} className="underline">
+                            {rv.variant?.label ?? String(rv.draft_contract.title ?? rv.method_id)}
+                          </Link>{' '}
+                          → v{rv.next_version}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {rebindResult.skipped.length > 0 ? (
+                    <ul className="text-muted-foreground mt-1.5 list-disc pl-4">
+                      {rebindResult.skipped.map((sk) => (
+                        <li key={sk.variant_method_id}>
+                          {sk.label}: {sk.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -1499,10 +2134,18 @@ function StudioForm({
             <span className="text-muted-foreground font-medium">{t('viewInputs')}: </span>
             {detail.projection.public_inputs.length
               ? detail.projection.public_inputs
-                  .map(
-                    (s) =>
-                      `${s.name}(${domains.find((domain) => domain.domain_id === s.domain_id)?.label || s.domain_id || s.schema_type || 'any'})`,
-                  )
+                  .map((s) => {
+                    const domLabel =
+                      domains.find((domain) => domain.domain_id === s.domain_id)?.label ||
+                      s.domain_id ||
+                      s.schema_type ||
+                      'any'
+                    const policySuffix =
+                      s.source_policy_mode && s.source_policy_mode !== 'any'
+                        ? `[${t(`sourcePolicyShort.${s.source_policy_mode}`)}]`
+                        : ''
+                    return `${s.name}(${domLabel})${policySuffix}`
+                  })
                   .join(' · ')
               : t('none')}
           </div>

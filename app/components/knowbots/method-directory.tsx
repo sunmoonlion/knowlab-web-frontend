@@ -17,6 +17,7 @@ import {
   sharedIncubationTools,
   submitSelfListing,
 } from '@/lib/knowbots/formal-methods'
+import { createMethodVariantDraft, listMethodVariants } from '@/lib/knowbots/method-drafts'
 
 export type DirectoryPick = {
   reference: { method_id: string; version: number; digest: string }
@@ -62,6 +63,7 @@ export function MethodDirectory({
   const [sourceName, setSourceName] = useState('')
   const [sourceContent, setSourceContent] = useState('')
   const [selfListed, setSelfListed] = useState<Record<string, string>>({})
+  const [expandedVariantRef, setExpandedVariantRef] = useState<string | null>(null)
   const after = cursors[cursors.length - 1]
   const prefix = ['incubation-directory', requestId ?? null, revision ?? null]
   const standalone = !onPick && !onSource && !requestId
@@ -390,11 +392,33 @@ export function MethodDirectory({
                           >
                             {t('tryInWorkbench')}
                           </CrossAppLink>
-                        ) : null}
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setExpandedVariantRef(expandedVariantRef === refKey ? null : refKey)
+                            }
+                          >
+                            {t('manageVariants')}
+                          </Button>
+                        )}
                       </div>
                     ) : null}
                   </div>
                   {m.summary && <p className="text-sm">{m.summary}</p>}
+                  {standalone &&
+                  tab === 'owned' &&
+                  m.method_kind === 'tool' &&
+                  expandedVariantRef === refKey ? (
+                    <ToolVariantsSubPanel
+                      methodId={m.reference.method_id}
+                      version={m.reference.version}
+                      locale={locale}
+                      csrfToken={csrfToken}
+                    />
+                  ) : null}
                   {tab === 'shared' && requestId && csrfToken && m.installations.length > 0 ? (
                     <label className="block text-xs">
                       {t('bindInstallation')}{' '}
@@ -472,5 +496,96 @@ export function MethodDirectory({
         </div>
       )}
     </section>
+  )
+}
+
+function ToolVariantsSubPanel({
+  methodId,
+  version,
+  locale,
+  csrfToken,
+}: {
+  methodId: string
+  version: number
+  locale: string
+  csrfToken?: string
+}) {
+  const t = useTranslations('methodDirectory')
+  const client = useQueryClient()
+  const variants = useQuery({
+    queryKey: ['directory-tool-variants', methodId, version],
+    queryFn: () => listMethodVariants(methodId, version),
+    retry: false,
+  })
+  const quickDirect = useMutation({
+    mutationFn: () =>
+      createMethodVariantDraft(
+        methodId,
+        {
+          parent_version: version,
+          variant_kind: 'direct',
+          label: t('defaultDirectVariantLabel'),
+        },
+        csrfToken!,
+      ),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ['directory-tool-variants', methodId, version] })
+    },
+  })
+
+  if (variants.isPending) return <p className="text-muted-foreground text-xs">{t('variantsLoading')}</p>
+  if (variants.isError || !variants.data)
+    return <p className="text-destructive text-xs">{t('failed')}</p>
+
+  const { frozen_variants, draft_variants } = variants.data
+  return (
+    <div className="bg-muted/30 space-y-2 rounded-lg border p-3 text-xs">
+      {frozen_variants.length === 0 && draft_variants.length === 0 ? (
+        <p className="text-muted-foreground">{t('noVariantsYet')}</p>
+      ) : null}
+      {frozen_variants.map((fv) => {
+        const vb = (fv.provenance as { variant?: { label?: string } })?.variant
+        return (
+          <div key={`${fv.method_id}:${fv.version}`} className="flex items-center justify-between gap-2">
+            <span>
+              <strong>{vb?.label ?? fv.definition.capability_declaration.title}</strong> ·{' '}
+              {t('frozenVariantTag', { version: fv.version })}
+            </span>
+            <CrossAppLink
+              to="knowbench.summonFormal"
+              values={{
+                mode: 'expert',
+                formal_method: `${fv.method_id}@${fv.version}`,
+              }}
+              className="underline"
+            >
+              {t('tryInWorkbench')}
+            </CrossAppLink>
+          </div>
+        )
+      })}
+      {draft_variants.map((dv) => (
+        <div key={dv.method_id} className="flex items-center justify-between gap-2">
+          <span>
+            <strong>{dv.variant?.label ?? dv.title}</strong> ·{' '}
+            {t('draftVariantTag', { revision: dv.revision })}
+          </span>
+          <Link href={`/${locale}/studio/${dv.method_id}`} className="underline">
+            {t('openVariantDraft')}
+          </Link>
+        </div>
+      ))}
+      {csrfToken ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={quickDirect.isPending}
+          onClick={() => quickDirect.mutate()}
+        >
+          {t('quickDirectVariant')}
+        </Button>
+      ) : null}
+    </div>
   )
 }

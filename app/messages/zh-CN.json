@@ -847,7 +847,15 @@
     },
     "tryInWorkbench": "去工作台试用",
     "bindInstallation": "绑定本地安装",
-    "chooseInstallation": "选择安装入口"
+    "chooseInstallation": "选择安装入口",
+    "manageVariants": "调用入口形态",
+    "variantsLoading": "正在读取调用入口形态…",
+    "noVariantsYet": "当前版本暂无调用入口形态。",
+    "frozenVariantTag": "已冻结形态 v{version}",
+    "draftVariantTag": "形态草稿 rev {revision}",
+    "openVariantDraft": "进入工坊完善",
+    "quickDirectVariant": "生成直接传参入口草稿",
+    "defaultDirectVariantLabel": "直接传入结构化参数"
   },
   "studio": {
     "handoffFeedback": "从工作台转来的修改意见",
@@ -989,6 +997,56 @@
     "cl1Pending": "C-L1 待作者确权",
     "viewInputs": "视图 A · 公开输入槽 (public_inputs)",
     "viewReturns": "视图 B · 返回交付槽 (what_to_return)",
-    "none": "暂无"
+    "none": "暂无",
+    "attachedVariantsTitle": "附属调用入口形态草稿（{count}）",
+    "variantBanner": "当前为父工具第 {version} 版的「{kind}」调用入口形态：{label}",
+    "openParentTool": "查看父工具方法",
+    "variantKind": {
+      "direct": "直接传参",
+      "supply": "前置供数"
+    },
+    "toolInputsPolicyTitle": "工具输入槽与来源约束（SlotSourcePolicy）",
+    "toolInputsPolicyHint": "纯工具保持零方法依赖；需要受管取数溯源时在此声明槽位来源约束，并在冻结页派生供数入口形态。",
+    "addToolInputSlot": "新增输入槽",
+    "inputSlotName": "输入槽标识",
+    "slotDescription": "槽位说明",
+    "sourcePolicyMode": "来源约束模式",
+    "sourcePolicy": {
+      "any": "不限来源（允许调用方直接传参）",
+      "verified_step": "须由已核验前置步骤产出（verified_step）",
+      "pinned_material_lineage": "须具备 KnowBase 受管资料取数溯源链（pinned_material_lineage）"
+    },
+    "sourcePolicyShort": {
+      "verified_step": "前置步骤产出",
+      "pinned_material_lineage": "受管资料溯源"
+    },
+    "allowedMethodIds": "允许产出的前置方法 ID 白名单（选填，英文逗号分隔 UUID）",
+    "sharedSupplyTitle": "插入共享前置供数步（多步工具共用取数链）",
+    "sharedSupplyHint": "勾选需要共用同一套前置取数链的步骤，选择供数形态或填写供数配方，自动去重插入共享前置步骤并重绑目标输入槽。",
+    "sharedSupplyTargetSteps": "选择共享供数的目标步骤",
+    "sharedSupplySourceSelect": "复用已冻结供数入口形态（可选）",
+    "sharedSupplyCustomOption": "手写 / 粘贴供数配方 JSON",
+    "sharedSupplyPrefix": "共享步骤前缀",
+    "sharedSupplyRecipeJson": "供数配方（SupplyRecipeSpec JSON）",
+    "sharedSupplyInvalidJson": "供数配方 JSON 格式无效。",
+    "applySharedSupply": "插入共享前置供数步",
+    "sharedSupplyApplied": "已插入共享前置供数步并更新至第 {revision} 版草稿。",
+    "supplyProviderUnauthorized": "该工具的原配供数步骤属于其他作者的私有内部资产，当前账号无权直接拆解复用，请选用本人或已获权的公开取数方法自建前置供数配方。",
+    "variantsPanelTitle": "调用入口形态（薄专家派生与共挂牌）",
+    "variantsPanelHint": "纯工具不耦合取数实现；冻结工具版本后可一键派生「直接传参」或「前置供数」薄专家入口形态，上架时自动归入同一商品卡共审共挂牌。",
+    "existingFrozenVariants": "已冻结入口形态",
+    "existingDraftVariants": "在孵入口形态草稿",
+    "openVariantStudio": "打开形态工坊",
+    "variantParentVersion": "绑定父工具版本",
+    "variantKindLabel": "派生形态类型",
+    "variantLabelInput": "入口形态名称",
+    "defaultDirectLabel": "直接传入结构化数据",
+    "defaultSupplyLabel": "从受管资料自动取数并核验",
+    "variantAppliesInput": "该入口形态的适用前提（每行一条，须待作者确权）",
+    "variantRecipeInput": "前置供数配方（SupplyRecipeSpec JSON）",
+    "variantRecipeInvalid": "请输入合法的 SupplyRecipeSpec JSON 对象。",
+    "createVariantAction": "生成调用入口形态草稿",
+    "rebindVariantsAction": "一键将旧版入口形态重绑至第 {version} 版",
+    "rebindSummary": "已重绑 {rebound} 个入口形态草稿（跳过 {skipped} 个）。"
   }
 }

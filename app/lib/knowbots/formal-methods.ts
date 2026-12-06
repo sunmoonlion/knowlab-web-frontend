@@ -119,6 +119,7 @@ export async function submitSelfListing(
   const receipt = parseFormalReply(
     z.object({
       listing_id: z.uuid(),
+      parent_listing_id: z.uuid().optional(),
       reference: formalMethodRefSchema,
       scope: z.literal('self'),
       status: z.enum(['pending', 'listed', 'withdrawn', 'rejected']),
