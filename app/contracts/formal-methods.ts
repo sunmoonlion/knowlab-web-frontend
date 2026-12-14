@@ -273,6 +273,8 @@ export const formalDefinitionSchema = z
           outputs: z.record(name, slot),
           instructions: text,
           stop_conditions: z.array(text).min(1).max(30),
+          human_role: z.literal('not_required'),
+          ai_role: z.enum(['executor', 'not_required']),
           max_model_turns: z.number().int().min(0).max(100),
         })
         .strict(),

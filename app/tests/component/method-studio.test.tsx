@@ -291,6 +291,8 @@ describe('Method Studio & Author Method Directory', () => {
           kind: 'direct',
           instructions: '计算差额',
           stop_conditions: ['输入不合法'],
+          human_role: 'not_required',
+          ai_role: 'not_required',
           max_model_turns: 0,
           implementation: {
             kind: 'registered_script',

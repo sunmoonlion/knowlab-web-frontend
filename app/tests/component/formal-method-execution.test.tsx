@@ -71,6 +71,8 @@ const draft = formalDraftSchema.parse({
       },
       instructions: 'Check',
       stop_conditions: ['invalid input'],
+      human_role: 'not_required',
+      ai_role: 'not_required',
       max_model_turns: 0,
     },
     how_to_validate: [
@@ -276,6 +278,7 @@ it('requires a licensed instruction source before offering a billable trial', ()
   const instruction = structuredClone(draft)
   if (instruction.definition.procedure.kind !== 'direct') throw new Error('expected tool')
   instruction.definition.procedure.implementation.kind = 'skill_instruction'
+  instruction.definition.procedure.ai_role = 'executor'
   instruction.definition.procedure.max_model_turns = 1
   page(false, ['host'], instruction)
   expect(screen.getByText(t.instructionValidation)).toBeInTheDocument()
@@ -292,6 +295,7 @@ it.each(['skill_instruction', 'registered_instruction'] as const)(
     instruction.source.kind = kind
     instruction.source.license_basis = kind === 'registered_instruction' ? 'owner' : 'author_grant'
     instruction.definition.procedure.implementation.kind = kind
+    instruction.definition.procedure.ai_role = 'executor'
     instruction.definition.procedure.max_model_turns = 1
     page(false, ['host'], instruction)
     expect(screen.getByText(t.instructionTrial)).toBeInTheDocument()
@@ -364,7 +368,10 @@ it('restores with GET only, answers the exact approval and cancels through the r
   expect(posts[1].body).toEqual({ request_id: REQUEST })
   await screen.findByRole('button', { name: t.nextVersion })
 })
-it.each([['number', 1], ['string', '1']] as const)(
+it.each([
+  ['number', 1],
+  ['string', '1'],
+] as const)(
   'preserves %s equality when saving a trial from the author form',
   async (type, expected) => {
     const current = structuredClone(draft)
@@ -373,14 +380,18 @@ it.each([['number', 1], ['string', '1']] as const)(
     procedure.outputs.ok = { ...procedure.outputs.ok, schema: { type } }
     page(false, ['host'], current)
     await fill()
-    fireEvent.change(screen.getByLabelText(t.assertions, { exact: false }), { target: { value: '[]' } })
+    fireEvent.change(screen.getByLabelText(t.assertions, { exact: false }), {
+      target: { value: '[]' },
+    })
     fireEvent.change(screen.getByLabelText(messages.methodTemplate.sampleOutput + ' · ok'), {
       target: { value: '1' },
     })
     fireEvent.click(screen.getByRole('button', { name: t.start }))
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].body).toMatchObject({
-      execution: { suite: { cases: [{ expected: { assertions: [{ pointer: '/ok', value: expected }] } }] } },
+      execution: {
+        suite: { cases: [{ expected: { assertions: [{ pointer: '/ok', value: expected }] } }] },
+      },
     })
   },
 )

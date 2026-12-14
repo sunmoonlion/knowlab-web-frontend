@@ -890,9 +890,7 @@ function StudioForm({
     onSuccess: async (res) => {
       setError(null)
       setRebindResult(res)
-      setNotice(
-        t('rebindSummary', { rebound: res.rebound.length, skipped: res.skipped.length }),
-      )
+      setNotice(t('rebindSummary', { rebound: res.rebound.length, skipped: res.skipped.length }))
       await client.invalidateQueries({ queryKey: ['method-variants', detail.method_id] })
       await client.invalidateQueries({ queryKey: ['method-drafts'] })
     },
@@ -1315,6 +1313,12 @@ function StudioForm({
                         kind: 'direct',
                         instructions: procedure?.instructions || purpose,
                         stop_conditions: procedure?.stop_conditions ?? ['输入不合法'],
+                        human_role: 'not_required',
+                        ai_role: ['registered_instruction', 'skill_instruction'].includes(
+                          picked.kind,
+                        )
+                          ? 'executor'
+                          : 'not_required',
                         max_model_turns: ['registered_instruction', 'skill_instruction'].includes(
                           picked.kind,
                         )
@@ -1366,6 +1370,11 @@ function StudioForm({
                   ))}
                 </select>
               </label>
+              {procedure && (
+                <p role="status">
+                  {t(procedure.ai_role === 'executor' ? 'executorDuty' : 'programDuty')}
+                </p>
+              )}
 
               <div className="space-y-3 rounded-lg border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1480,9 +1489,7 @@ function StudioForm({
                             }}
                           >
                             <option value="any">{t('sourcePolicy.any')}</option>
-                            <option value="verified_step">
-                              {t('sourcePolicy.verified_step')}
-                            </option>
+                            <option value="verified_step">{t('sourcePolicy.verified_step')}</option>
                             <option value="pinned_material_lineage">
                               {t('sourcePolicy.pinned_material_lineage')}
                             </option>
@@ -1532,6 +1539,53 @@ function StudioForm({
                   {(procedure?.steps ?? []).map((s: RawObj) => (
                     <li key={s.id} className="rounded border p-2">
                       <strong>{s.id}</strong>
+                      {Array.from(
+                        new Set<string>(
+                          Object.values(s.inputs ?? {}).flatMap((entry) => {
+                            const binding = (entry as RawObj).binding
+                            return binding?.source === 'step' &&
+                              s.depends_on?.includes(binding.step)
+                              ? [binding.step as string]
+                              : []
+                          }),
+                        ),
+                      ).map((producer) => (
+                        <label key={producer} className="my-2 block">
+                          {t('dutyForOutput', { producer })}
+                          <select
+                            className="block w-full rounded border p-1"
+                            disabled={graphJson !== null || !!procedure?.collaboration?.[s.id]?.comparison}
+                            value={
+                              procedure?.collaboration?.[s.id]?.review_requirements?.[producer] ??
+                              ''
+                            }
+                            onChange={(event) => {
+                              const collaboration = { ...procedure?.collaboration }
+                              const role = { ...collaboration[s.id] }
+                              const requirements = { ...role.review_requirements }
+                              if (event.target.value) requirements[producer] = event.target.value
+                              else delete requirements[producer]
+                              if (Object.keys(requirements).length)
+                                role.review_requirements = requirements
+                              else delete role.review_requirements
+                              if (
+                                role.review_requirements ||
+                                role.handoff_from?.length ||
+                                role.isolation_group
+                              )
+                                collaboration[s.id] = role
+                              else delete collaboration[s.id]
+                              const next: RawObj = { ...procedure, collaboration }
+                              if (!Object.keys(collaboration).length) delete next.collaboration
+                              setProcedure(next)
+                            }}
+                          >
+                            <option value="">{t('useAsInput')}</option>
+                            <option value="isolated_reviewer">{t('independentReview')}</option>
+                            <option value="different_model_family">{t('familyReview')}</option>
+                          </select>
+                        </label>
+                      ))}
                       <p className="text-muted-foreground">
                         {s.candidates?.length
                           ? t('pinnedCandidates', { count: s.candidates.length })
@@ -1583,6 +1637,7 @@ function StudioForm({
                       on_failure: 'fail',
                     })
                     setProcedure({
+                      ...(procedure ?? {}),
                       kind: 'orchestration',
                       instructions: procedure?.instructions || purpose,
                       steps: nextSteps,
@@ -1946,7 +2001,9 @@ function StudioForm({
                           className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
                         >
                           <span>
-                            <strong>{vb?.label ?? fv.definition.capability_declaration.title}</strong>{' '}
+                            <strong>
+                              {vb?.label ?? fv.definition.capability_declaration.title}
+                            </strong>{' '}
                             · v{fv.version} ·{' '}
                             {vb?.variant_kind ? t(`variantKind.${vb.variant_kind}`) : ''}
                           </span>
