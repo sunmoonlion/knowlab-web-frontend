@@ -2,6 +2,7 @@ import { defineDestinations } from '@/lib/cross-app/links'
 
 // 这个应用会把用户带去的页面，都登记在这里。
 export const destinations = defineDestinations({
+  'knowservice.center': { target: 'knowservice', segments: ['dashboard'], params: ['section'] },
   'knowbench.request': {
     target: 'knowbench',
     segments: ['workbench', 'projects', ':project', 'expert', 'new'],
@@ -16,7 +17,7 @@ export const destinations = defineDestinations({
   'knowbench.methods': { target: 'knowbench', segments: ['workbench', 'methods'] },
   'knowbench.settings': { target: 'knowbench', segments: ['workbench', 'settings'] },
   'knowbench.machines': { target: 'knowbench', segments: ['workbench', 'machines'] },
-  'knowbase.library': { target: 'knowbase', segments: ['dashboard'] },
+  'knowbase.library': { target: 'knowbase', segments: ['library'] },
   'knowmart.shop': { target: 'knowmart', segments: ['shop'] },
   'knowmart.knowbots': { target: 'knowmart', segments: ['knowbots'] },
   'knowmart.formalDetail': {

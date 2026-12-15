@@ -1,3 +1,4 @@
+import { OwnerBoundary } from '@/components/platform/owner-boundary'
 import { PlatformPreferences } from '@/components/platform/platform-preferences'
 import { WebShell } from '@/components/shell/web-shell'
 import { signedInName } from '@/components/auth/signed-in-as'
@@ -21,6 +22,7 @@ export default async function DashboardLayout({
   if (!session) return children
 
   return (
+    <OwnerBoundary actor={session.user.actor_id} locale={locale}>
     <WebShell
       locale={locale}
       csrfToken={session.csrf_token}
@@ -30,5 +32,6 @@ export default async function DashboardLayout({
       <PlatformPreferences actor={session.user.actor_id} locale={locale} />
       {children}
     </WebShell>
+    </OwnerBoundary>
   )
 }

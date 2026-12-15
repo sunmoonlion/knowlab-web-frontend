@@ -3,6 +3,7 @@
 import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
+import { AccountMenu } from '@/components/platform/account-menu'
 import { LogoutButton } from '@/components/auth/logout-button'
 import { SignedInAs } from '@/components/auth/signed-in-as'
 import { Link, usePathname } from '@/i18n/navigation'
@@ -101,6 +102,7 @@ export function WebShell({ children, locale, csrfToken, userLabel, email }: WebS
           </div>
           <div className="flex min-w-0 items-center gap-4">
             <SignedInAs label={tAuth('signedInAs', { name: userLabel })} email={email} />
+            <AccountMenu csrfToken={csrfToken} locale={locale} initial={userLabel} />
             <LogoutButton
               csrfToken={csrfToken}
               locale={locale}
