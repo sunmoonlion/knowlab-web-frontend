@@ -1,3 +1,4 @@
+import { PlatformPreferences } from '@/components/platform/platform-preferences'
 import { WebShell } from '@/components/shell/web-shell'
 import { signedInName } from '@/components/auth/signed-in-as'
 import { getBrowserSession } from '@/lib/server/auth-session'
@@ -26,6 +27,7 @@ export default async function DashboardLayout({
       userLabel={signedInName(session.user)}
       email={session.user.email}
     >
+      <PlatformPreferences actor={session.user.actor_id} locale={locale} />
       {children}
     </WebShell>
   )
