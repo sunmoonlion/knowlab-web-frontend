@@ -7,6 +7,7 @@ import type { FormalSource } from '@/contracts/formal-methods'
 import { DirectoryFacets } from '@/components/common/directory-facets'
 import { allMethods } from '@/lib/directory-facets'
 import { Button } from '@/components/ui/button'
+import { formalVersion } from '@/lib/cross-app/formal-version'
 import { CrossAppLink } from '@/components/common/cross-app-link'
 import {
   chooseToolInstallation,
@@ -258,11 +259,9 @@ export function MethodDirectory({
                     <label>
                       {t('sourceKind')}
                       <select
-                        className="mt-1 w-full rounded border bg-background p-2 text-sm"
+                        className="bg-background mt-1 w-full rounded border p-2 text-sm"
                         value={sourceKind}
-                        onChange={(e) =>
-                          setSourceKind(e.target.value as 'script' | 'instruction')
-                        }
+                        onChange={(e) => setSourceKind(e.target.value as 'script' | 'instruction')}
                       >
                         <option value="script">{t('script')}</option>
                         <option value="instruction">{t('instruction')}</option>
@@ -273,7 +272,7 @@ export function MethodDirectory({
                       <input
                         required
                         maxLength={200}
-                        className="mt-1 w-full rounded border bg-background p-2 text-sm"
+                        className="bg-background mt-1 w-full rounded border p-2 text-sm"
                         value={sourceName}
                         onChange={(e) => setSourceName(e.target.value)}
                       />
@@ -285,7 +284,7 @@ export function MethodDirectory({
                       required
                       rows={5}
                       maxLength={262144}
-                      className="mt-1 w-full rounded border bg-background p-2 font-mono text-sm"
+                      className="bg-background mt-1 w-full rounded border p-2 font-mono text-sm"
                       value={sourceContent}
                       onChange={(e) => setSourceContent(e.target.value)}
                     />
@@ -384,10 +383,7 @@ export function MethodDirectory({
                         {m.method_kind === 'expert' ? (
                           <CrossAppLink
                             to="knowbench.summonFormal"
-                            values={{
-                              mode: 'expert',
-                              formal_method: `${m.reference.method_id}@${m.reference.version}`,
-                            }}
+                            values={formalVersion(m.reference)}
                             className="underline"
                           >
                             {t('tryInWorkbench')}
@@ -423,7 +419,7 @@ export function MethodDirectory({
                     <label className="block text-xs">
                       {t('bindInstallation')}{' '}
                       <select
-                        className="rounded border bg-background p-1"
+                        className="bg-background rounded border p-1"
                         value={m.selected ?? ''}
                         onChange={(e) => {
                           const found = m.installations.find((x) => x.asset_id === e.target.value)
@@ -533,7 +529,8 @@ function ToolVariantsSubPanel({
     },
   })
 
-  if (variants.isPending) return <p className="text-muted-foreground text-xs">{t('variantsLoading')}</p>
+  if (variants.isPending)
+    return <p className="text-muted-foreground text-xs">{t('variantsLoading')}</p>
   if (variants.isError || !variants.data)
     return <p className="text-destructive text-xs">{t('failed')}</p>
 
@@ -546,17 +543,17 @@ function ToolVariantsSubPanel({
       {frozen_variants.map((fv) => {
         const vb = (fv.provenance as { variant?: { label?: string } })?.variant
         return (
-          <div key={`${fv.method_id}:${fv.version}`} className="flex items-center justify-between gap-2">
+          <div
+            key={`${fv.method_id}:${fv.version}`}
+            className="flex items-center justify-between gap-2"
+          >
             <span>
               <strong>{vb?.label ?? fv.definition.capability_declaration.title}</strong> ·{' '}
               {t('frozenVariantTag', { version: fv.version })}
             </span>
             <CrossAppLink
               to="knowbench.summonFormal"
-              values={{
-                mode: 'expert',
-                formal_method: `${fv.method_id}@${fv.version}`,
-              }}
+              values={formalVersion(fv)}
               className="underline"
             >
               {t('tryInWorkbench')}

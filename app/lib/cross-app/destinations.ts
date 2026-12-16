@@ -3,12 +3,6 @@ import { defineDestinations } from '@/lib/cross-app/links'
 // 这个应用会把用户带去的页面，都登记在这里。
 export const destinations = defineDestinations({
   'knowservice.center': { target: 'knowservice', segments: ['dashboard'], params: ['section'] },
-  'knowbench.request': {
-    target: 'knowbench',
-    segments: ['workbench', 'projects', ':project', 'expert', 'new'],
-    params: ['formal_match'],
-  },
-  // 直达 KnowBench 正式专家准备页（携带 mode=expert 与 formal_method）
   'knowbench.summonFormal': {
     target: 'knowbench',
     segments: ['workbench'],

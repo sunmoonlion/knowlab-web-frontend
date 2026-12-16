@@ -1,3 +1,5 @@
+import { formalVersion } from '@/lib/cross-app/formal-version'
+import { destinations as registered } from '@/lib/cross-app/destinations'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -32,7 +34,9 @@ describe('cross-app links', () => {
         values: { code: '600519' },
         ref: 'task:42',
       }),
-    ).toBe('https://knowfeed.example.test/zh-CN/requests/new?code=600519&from=knowbench&ref=task%3A42')
+    ).toBe(
+      'https://knowfeed.example.test/zh-CN/requests/new?code=600519&from=knowbench&ref=task%3A42',
+    )
   })
 
   it('fills a path segment and escapes it', () => {
@@ -163,4 +167,23 @@ describe('cross-app contracts', () => {
       false,
     )
   })
+})
+
+it('opens the frozen expert in the workbench without sending private fields', () => {
+  const pin = { method_id: crypto.randomUUID(), version: 3, digest: 'sha256:' + 'a'.repeat(64) }
+  const expert = { ...pin, definition: { input: 'private-draft' } }
+  const href = crossAppHref({
+    links: {
+      app: 'knowlab',
+      targets: { knowbench: { web_base_url: 'https://knowbench.example.test' } },
+    },
+    destination: registered['knowbench.summonFormal'],
+    locale: 'zh-CN',
+    values: formalVersion(expert),
+  })
+  const url = new URL(href!)
+  expect(url.pathname).toBe('/zh-CN/workbench')
+  expect(url.searchParams.get('mode')).toBe('expert')
+  expect(JSON.parse(url.searchParams.get('formal_method')!)).toEqual(pin)
+  expect(href).not.toContain('private-draft')
 })
