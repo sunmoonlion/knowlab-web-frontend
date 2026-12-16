@@ -153,6 +153,12 @@ export const formalExecutionActionSchema = z
     case_id: caseId,
     repetition: z.number().int().min(1).max(10),
     interaction_id: z.uuid(),
+    approval_kind: z.literal('business'),
+    target_state_version: z.number().int().nonnegative(),
+    decisions: z
+      .array(z.enum(['accept', 'decline']))
+      .min(1)
+      .max(2),
     token: z.string().min(1).max(256),
     subject_digest: z.string().min(1).max(128),
     expires_at: z.iso.datetime({ offset: true }),
@@ -161,6 +167,14 @@ export const formalExecutionActionSchema = z
     subject: z.record(z.string(), z.json()),
   })
   .strict()
+  .refine(
+    (action) =>
+      action.subject.approval_kind === action.approval_kind &&
+      action.subject.capability_call_id === action.call_id &&
+      action.subject.native_binding == null &&
+      action.subject.request_id == null &&
+      new Set(action.decisions).size === action.decisions.length,
+  )
 const slotName = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/)
 const branchArtifact = z
   .object({
@@ -333,11 +347,17 @@ export const formalExecutionResultSchema = z
     )
       return false
     if (
+      (v.actions.length > 0 && !['running', 'waiting'].includes(v.status)) ||
+      new Set(v.actions.map((a) => a.interaction_id)).size !== v.actions.length ||
+      new Set(v.actions.map((a) => a.call_id)).size !== v.actions.length ||
       v.actions.some(
         (a) =>
           !v.cases.some(
             (c) =>
-              c.case_id === a.case_id && c.repetition === a.repetition && c.call_id === a.call_id,
+              c.status === 'waiting' &&
+              c.case_id === a.case_id &&
+              c.repetition === a.repetition &&
+              c.call_id === a.call_id,
           ),
       )
     )

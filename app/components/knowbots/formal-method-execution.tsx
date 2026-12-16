@@ -619,51 +619,47 @@ export function FormalMethodExecution({
                 </div>
               ))}
               {result.actions.map((action) => (
-                <div key={action.call_id} className="space-y-2 rounded border p-3">
-                  <h3>{action.title}</h3>
+                <section
+                  key={action.interaction_id}
+                  className="min-w-0 space-y-3 rounded border p-3 [overflow-wrap:anywhere]"
+                >
+                  <p className="text-sm font-medium">{t('businessApproval')}</p>
+                  <h3 className="font-semibold">{action.title}</h3>
                   <p>{action.question}</p>
-                  <p>
-                    {action.case_id} · {action.repetition}
+                  <p className="text-sm">
+                    {t('approvalCase', { id: action.case_id, number: action.repetition })}
+                    {' · '}
+                    {t('approvalExpires', { time: new Date(action.expires_at).toLocaleString() })}
                   </p>
-                  <pre className="overflow-auto text-xs">
+                  <p>{t('onceOnly')}</p>
+                  <pre className="bg-muted rounded p-2 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
                     {JSON.stringify(action.subject, null, 2)}
                   </pre>
-                  <Button
-                    disabled={busy || Date.parse(action.expires_at) <= Date.now()}
-                    onClick={() =>
-                      void perform(() =>
-                        decideFormalExecution(
-                          methodId,
-                          command,
-                          action,
-                          'accept',
-                          csrfToken,
-                          result,
-                        ),
-                      )
-                    }
-                  >
-                    {t('accept')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={busy || Date.parse(action.expires_at) <= Date.now()}
-                    onClick={() =>
-                      void perform(() =>
-                        decideFormalExecution(
-                          methodId,
-                          command,
-                          action,
-                          'decline',
-                          csrfToken,
-                          result,
-                        ),
-                      )
-                    }
-                  >
-                    {t('decline')}
-                  </Button>
-                </div>
+                  <div className="flex flex-wrap gap-2">
+                    {action.decisions.map((decision) => (
+                      <Button
+                        key={decision}
+                        className="h-auto min-h-11 max-w-full whitespace-normal"
+                        variant={decision === 'accept' ? 'default' : 'outline'}
+                        disabled={busy || Date.parse(action.expires_at) <= Date.now()}
+                        onClick={() =>
+                          void perform(() =>
+                            decideFormalExecution(
+                              methodId,
+                              command,
+                              action,
+                              decision,
+                              csrfToken,
+                              result,
+                            ),
+                          )
+                        }
+                      >
+                        {t(decision)}
+                      </Button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </>
           ) : (

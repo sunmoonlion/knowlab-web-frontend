@@ -142,12 +142,20 @@ const pending = () => ({
       case_id: 'case_1',
       repetition: 1,
       interaction_id: ENV,
+      approval_kind: 'business',
+      target_state_version: 7,
+      decisions: ['accept', 'decline'],
       token: 'exact-token',
       subject_digest: 'exact-subject',
       expires_at: '2099-01-01T00:00:00Z',
       title: 'Approve fixture check',
       question: 'Allow this exact input?',
-      subject: { tool: 'check', arguments: { message: 'input only' } },
+      subject: {
+        approval_kind: 'business',
+        capability_call_id: CALL,
+        tool: 'check',
+        arguments: { message: 'input only' },
+      },
     },
   ],
 })
@@ -347,6 +355,28 @@ it.each([
   },
 )
 
+it('offers only the original choices and rejects foreign or native requests', async () => {
+  value.actions[0].decisions = ['decline']
+  page(true)
+  await screen.findByText(t.businessApproval)
+  expect(screen.getByRole('button', { name: t.decline })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: t.accept })).toBeNull()
+  const exact = formalExecutionResultSchema.parse(value)
+  await expect(
+    decideFormalExecution(METHOD, command, exact.actions[0], 'accept', CSRF, exact),
+  ).rejects.toThrow()
+  for (const override of [
+    { approval_kind: 'codex' },
+    { capability_call_id: ENV },
+    { request_id: 'native-id' },
+  ]) {
+    const current = value.actions[0]
+    const bad = { ...current, subject: { ...current.subject, ...override } }
+    expect(formalExecutionResultSchema.safeParse({ ...value, actions: [bad] }).success).toBe(false)
+  }
+  expect(posts).toHaveLength(0)
+})
+
 it('restores with GET only, answers the exact approval and cancels through the run identity', async () => {
   page(true)
   await screen.findByText('Approve fixture check')
@@ -357,6 +387,9 @@ it('restores with GET only, answers the exact approval and cancels through the r
     request_id: REQUEST,
     case_id: 'case_1',
     repetition: 1,
+    interaction_id: ENV,
+    approval_kind: 'business',
+    target_state_version: 7,
     token: 'exact-token',
     subject_digest: 'exact-subject',
     decision: 'accept',
@@ -650,6 +683,7 @@ it('starts a fixed host graph and restores each successive approval without repl
         {
           ...value.actions[0],
           call_id: nextCall,
+          subject: { ...value.actions[0].subject, capability_call_id: nextCall },
           token: 'second-token',
           subject_digest: 'second-subject',
           title: 'Approve second step',

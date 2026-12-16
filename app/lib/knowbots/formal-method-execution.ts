@@ -130,6 +130,7 @@ export async function decideFormalExecution(
   prior: FormalExecutionResult,
 ) {
   if (
+    !action.decisions.includes(decision) ||
     !prior.actions.some((a) => JSON.stringify(a) === JSON.stringify(action)) ||
     Date.parse(action.expires_at) <= Date.now()
   )
@@ -144,6 +145,9 @@ export async function decideFormalExecution(
           request_id: command.request_id,
           case_id: action.case_id,
           repetition: action.repetition,
+          approval_kind: action.approval_kind,
+          interaction_id: action.interaction_id,
+          target_state_version: action.target_state_version,
           token: action.token,
           subject_digest: action.subject_digest,
           decision,
