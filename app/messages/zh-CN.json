@@ -588,6 +588,24 @@
     },
     "slotDetails": "查看字段结构"
   },
+  "trialPermission": {
+    "history": "原请求与决定记录",
+    "title": "Codex 执行许可",
+    "case": "用例 {id}",
+    "run": "试跑 {id}",
+    "scope": "本次决定仅适用于这条 Codex 请求。资源授权和业务审批需分别办理。",
+    "allow": "允许本次",
+    "decline": "拒绝本次",
+    "stop": "停止本轮",
+    "expires": "有效至 {time}",
+    "expired": "本次请求已过期。",
+    "close": "关闭",
+    "check": "查询原请求",
+    "open": "查看许可请求",
+    "receipt": "已记录「{choice}」 · 请求 {id}",
+    "unavailable": "暂时无法核实原请求。",
+    "unknown": "提交结果待核实，请查询原请求。"
+  },
   "formalExecution": {
     "backToSuite": "返回试跑设置",
     "verifiedSteps": "已核验的步骤产物",

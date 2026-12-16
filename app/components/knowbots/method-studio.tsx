@@ -46,6 +46,7 @@ import {
   type RebindVariantsResult,
 } from '@/lib/knowbots/method-drafts'
 import { FormalMethodExecution } from './formal-method-execution'
+import { TrialPermissions } from './trial-permissions'
 import { SelectionPanel } from './selection-panel'
 import { DraftMethodDirectory } from './method-directory'
 import { useWhen } from './shared'
@@ -1554,7 +1555,9 @@ function StudioForm({
                           {t('dutyForOutput', { producer })}
                           <select
                             className="block w-full rounded border p-1"
-                            disabled={graphJson !== null || !!procedure?.collaboration?.[s.id]?.comparison}
+                            disabled={
+                              graphJson !== null || !!procedure?.collaboration?.[s.id]?.comparison
+                            }
                             value={
                               procedure?.collaboration?.[s.id]?.review_requirements?.[producer] ??
                               ''
@@ -1889,6 +1892,11 @@ function StudioForm({
                   ))}
                 </div>
               ) : null}
+              <TrialPermissions
+                key={anchorRequestId}
+                requestId={anchorRequestId}
+                csrfToken={csrfToken}
+              />
               <FormalMethodExecution
                 methodId={detail.method_id}
                 requestId={anchorRequestId}

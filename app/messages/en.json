@@ -588,6 +588,24 @@
     },
     "slotDetails": "View field structure"
   },
+  "trialPermission": {
+    "history": "Earlier requests and decisions",
+    "title": "Codex execution permission",
+    "case": "Case {id}",
+    "run": "Trial {id}",
+    "scope": "This decision applies to the current Codex request only. Resource access and business approvals are handled separately.",
+    "allow": "Allow once",
+    "decline": "Decline once",
+    "stop": "Stop this turn",
+    "expires": "Expires {time}",
+    "expired": "This request has expired.",
+    "close": "Close",
+    "check": "Check original request",
+    "open": "Review request",
+    "receipt": "Recorded {choice} · Request {id}",
+    "unavailable": "Unable to verify the original request.",
+    "unknown": "The result is unknown. Check the original request before continuing."
+  },
   "formalExecution": {
     "backToSuite": "Return to trial setup",
     "verifiedSteps": "Verified step artifacts",
