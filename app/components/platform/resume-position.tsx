@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
+import { checkLiveDraft } from './live-draft'
 import { requestJson } from '@/lib/common/api-client'
 
 const allowed = ['execution', 'method', 'method_id', 'method_kind', 'revision', 'run', 'version']
@@ -14,10 +15,20 @@ const locationSchema = z.strictObject({
     z.string(),
   ),
   changed: z.boolean(),
+  tab_draft: z.uuid().nullable(),
 })
 export function ResumePosition({ reference, locale }: { reference: string; locale: string }) {
   const en = locale === 'en'
   const [result, setResult] = useState<{ href: string; changed: boolean } | null>()
+  const [draft, setDraft] = useState<{
+    id: string
+    state: Awaited<ReturnType<typeof checkLiveDraft>>
+  }>()
+  async function returnToEditor(id: string) {
+    const state = await checkLiveDraft(id)
+    if (state === 'current') window.close()
+    setDraft({ id, state })
+  }
   const [run, setRun] = useState(0)
   useEffect(() => {
     const abort = new AbortController()
@@ -29,8 +40,12 @@ export function ResumePosition({ reference, locale }: { reference: string; local
       const filters = new URLSearchParams(found.selectors).toString()
       const page = found.page === 'home' ? '' : '/' + found.page
       const href = '/' + found.locale + page + (filters ? '?' + filters : '')
+      const draft = found.tab_draft
+        ? { id: found.tab_draft, state: await checkLiveDraft(found.tab_draft) }
+        : undefined
       if (abort.signal.aborted) return
-      if (found.changed) setResult({ href, changed: true })
+      setDraft(draft)
+      if (found.changed || draft) setResult({ href, changed: found.changed })
       else window.location.replace(href)
     }
     load().catch(() => {
@@ -44,11 +59,51 @@ export function ResumePosition({ reference, locale }: { reference: string; local
         <p role="status">{en ? 'Checking your access…' : '正在核对原事项和当前权限…'}</p>
       ) : result ? (
         <>
-          <p>
-            {en
-              ? 'The original item has changed. Check the latest version before continuing.'
-              : '原事项已变更，请先核对最新状态。'}
-          </p>
+          {draft && (
+            <>
+              <p role="status">
+                {draft.state === 'missing'
+                  ? en
+                    ? 'The original tab did not respond. Check it before opening a fresh page here.'
+                    : '未联系到原标签页，请切回原页核对。这里打开的新页面没有原稿。'
+                  : draft.state === 'edited'
+                    ? en
+                      ? 'The draft has changed. Switch to the original tab to review your edits.'
+                      : '原稿已有改动，请切回原标签页核对最新内容。'
+                    : en
+                      ? 'Your draft is in the original tab. If it does not open, switch tabs manually.'
+                      : '未提交的内容在原标签页。若未自动切回，请手动切换标签页。'}
+              </p>
+              {draft.state === 'current' && !result.changed && (
+                <button
+                  className="block underline"
+                  type="button"
+                  onClick={() => void returnToEditor(draft.id)}
+                >
+                  {en ? 'Return to original tab' : '回到原标签页'}
+                </button>
+              )}
+              {draft.state === 'missing' && (
+                <button
+                  type="button"
+                  className="block underline"
+                  onClick={() => {
+                    setResult(undefined)
+                    setRun((v) => v + 1)
+                  }}
+                >
+                  {en ? 'Check again' : '重新核对'}
+                </button>
+              )}
+            </>
+          )}
+          {result.changed && (
+            <p>
+              {en
+                ? 'The original item has changed. Check the latest version before continuing.'
+                : '原事项已变更，请先核对最新状态。'}
+            </p>
+          )}
           <a className="underline" href={result.href}>
             {en ? 'View latest' : '查看当前状态'}
           </a>
