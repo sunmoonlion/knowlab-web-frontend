@@ -161,6 +161,30 @@ const pending = () => ({
 })
 const fetcher = vi.fn()
 let value = pending()
+const account = {
+  credential_id: ENV,
+  revision: 1,
+  connection_name: 'Test account',
+  provider: 'test',
+  model: 'test-model',
+  destination: 'https://model.invalid',
+  family: null,
+  currency: 'CNY',
+  maximum: '0.01',
+  price_as_of: 'v1',
+}
+const trialProof = (changed = false) => ({
+  basis: DIGEST,
+  sandbox_id: ENV,
+  roles: {
+    executor: {
+      ...account,
+      role_version: '1',
+      policy: DIGEST,
+      source: changed ? 'task' : 'personal',
+    },
+  },
+})
 let posts: { url: string; body: Record<string, unknown> }[]
 beforeEach(() => {
   value = pending()
@@ -179,8 +203,32 @@ beforeEach(() => {
     if (url.includes('/formal-test-suites/')) return Response.json({ ...suite, digest: DIGEST })
     if (init.method === 'POST') {
       const body = JSON.parse(String(init.body))
+      if (url.endsWith('/model-review')) {
+        const approval = trialProof(!!body.choices.executor)
+        const row = {
+          role: 'executor',
+          role_version: '1',
+          options: body.execution.model_probe
+            ? [account]
+            : [account, { ...account, credential_id: CALL, model: 'alternative' }],
+          selected: account,
+          inherited: account,
+          inherited_source: 'personal',
+          source: approval.roles.executor.source,
+          issue: null,
+        }
+        return Response.json({
+          request_digest: DIGEST,
+          rows: [row],
+          approval,
+          issues: [],
+          maximum: '0.01',
+        })
+      }
       posts.push({ url, body })
       if (url.endsWith('/executions')) {
+        if (body.selection)
+          Object.assign(value, { models: trialProof(!!body.selection.choices.executor) })
         value.run_id = body.run_id
         value.admission.run_id = body.run_id
         value.suite.suite_id = body.execution.suite.suite_id
@@ -309,8 +357,21 @@ it.each(['skill_instruction', 'registered_instruction'] as const)(
     expect(screen.getByText(t.instructionTrial)).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: t.rejected })).not.toBeInTheDocument()
     await fill()
-    fireEvent.click(screen.getByRole('button', { name: t.start }))
+    fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+    await screen.findByText(t.trialModels)
+    expect(posts).toHaveLength(0)
+    fireEvent.change(screen.getByLabelText(t.budget), { target: { value: '2' } })
+    expect(screen.queryByText(t.trialModels)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+    const picker = await screen.findByLabelText(t.chooseRoute, { exact: false })
+    fireEvent.change(picker, { target: { value: JSON.stringify([ENV, account.model]) } })
+    fireEvent.click(await screen.findByRole('button', { name: t.start }))
     await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].body.selection).toEqual({
+      basis: DIGEST,
+      choices: { executor: { credential_id: ENV, model: account.model } },
+    })
+    expect(JSON.stringify(posts[0].body.execution)).not.toContain('credential_id')
     expect(posts[0].body).toMatchObject({ execution: { suite: { cases: suite.cases } } })
   },
 )
@@ -351,7 +412,7 @@ it.each([
       entry,
     })
     page(false, ['model'], candidate)
-    expect(!!screen.queryByRole('button', { name: t.start })).toBe(enabled)
+    expect(!!screen.queryByRole('button', { name: t.reviewTrial })).toBe(enabled)
   },
 )
 
@@ -508,26 +569,25 @@ it('keeps unknown outcomes distinct and rejects a claimed pass without complete 
   )
 })
 
-it('retries a failed start with the identical frozen submission and never automatically posts again', async () => {
+it('retains the original run and reads its receipt after a lost start response', async () => {
   const fallback = fetcher.getMockImplementation()!
-  const attempts: string[] = []
   fetcher.mockImplementation(async (url: string, init: RequestInit = {}) => {
-    if (url.endsWith('/executions') && init.method === 'POST') {
-      attempts.push(String(init.body))
-      if (attempts.length === 1) throw new TypeError('connection lost')
-    }
-    if (url.includes('/executions/') && !init.method) throw new TypeError('connection lost')
-    return fallback(url, init)
+    const response = await fallback(url, init)
+    if (url.endsWith('/executions') && init.method === 'POST')
+      throw new TypeError('connection lost')
+    return response
   })
-  page()
+  const callbacks = page()
   await fill()
   fireEvent.click(screen.getByRole('button', { name: t.start }))
-  const retry = await screen.findByRole('button', { name: t.retry })
-  expect(attempts).toHaveLength(1)
-  fireEvent.click(retry)
   await screen.findByText('Approve fixture check')
-  expect(attempts).toHaveLength(2)
-  expect(attempts[1]).toBe(attempts[0])
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByText(t.verifyOnly)).not.toBeInTheDocument()
+  expect(posts).toHaveLength(1)
+  expect(callbacks.onRun).toHaveBeenCalledWith(
+    expect.objectContaining({ run_id: posts[0].body.run_id }),
+  )
+  expect(screen.queryByRole('button', { name: t.start })).not.toBeInTheDocument()
 })
 it('loads the frozen inputs and assertions before editing the next suite version', async () => {
   value.status = 'cancelled'
@@ -548,7 +608,7 @@ it('submits model prompts and fixed probe limits separately from expectations', 
   const fallback = fetcher.getMockImplementation()!
   fetcher.mockImplementation(async (url, init) => {
     const response = await fallback(url, init)
-    if (url.includes('/executions')) {
+    if (url.includes('/executions') && !url.endsWith('/model-review')) {
       const body = await response.json()
       body.cases[0].caller = 'model'
       return Response.json(body)
@@ -561,7 +621,10 @@ it('submits model prompts and fixed probe limits separately from expectations', 
   fireEvent.change(screen.getByLabelText(t.modelPrompt, { exact: false }), {
     target: { value: 'Check the supplied message using this method.' },
   })
-  fireEvent.click(screen.getByRole('button', { name: t.start }))
+  fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+  await screen.findByText(t.trialModels)
+  expect(screen.queryByLabelText(t.chooseRoute, { exact: false })).not.toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: t.start }))
   await screen.findByText('Approve fixture check')
   const execution = posts[0].body.execution as {
     model_probe: unknown
@@ -695,7 +758,8 @@ it('starts a fixed host graph and restores each successive approval without repl
   })
   page(false, ['host'], graph)
   await fill()
-  fireEvent.click(screen.getByRole('button', { name: t.start }))
+  fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+  fireEvent.click(await screen.findByRole('button', { name: t.start }))
   await screen.findByText('Approve fixture check')
   expect(posts[0].body.execution).not.toHaveProperty('model_probe')
   fireEvent.click(screen.getByRole('button', { name: t.accept }))
@@ -1088,7 +1152,7 @@ it('returns to editable setup when reconciliation confirms a saved run is missin
   expect(callbacks.onActiveChange).toHaveBeenLastCalledWith(false)
   expect(await screen.findByRole('button', { name: t.start })).toBeVisible()
 })
-it('never writes a run reference for a definitively refused start', async () => {
+it('clears the provisional run reference after a definitive refusal', async () => {
   const fallback = fetcher.getMockImplementation()!
   fetcher.mockImplementation(async (url: string, init: RequestInit = {}) =>
     url.endsWith('/executions') && init.method === 'POST'
@@ -1099,6 +1163,6 @@ it('never writes a run reference for a definitively refused start', async () => 
   await fill()
   fireEvent.click(screen.getByRole('button', { name: t.start }))
   await screen.findByRole('alert')
-  expect(callbacks.onRun).not.toHaveBeenCalled()
+  expect(callbacks.onRun).toHaveBeenLastCalledWith(null)
   expect(screen.getByRole('button', { name: t.start })).toBeVisible()
 })

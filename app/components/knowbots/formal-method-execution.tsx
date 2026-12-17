@@ -2,11 +2,14 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { TrialModelSettings, TrialModelReceipt } from './trial-model-settings'
 import { PartialTrialResult } from './partial-trial-result'
 import { Button } from '@/components/ui/button'
 import {
   formalExecutionSpecSchema,
+  type TrialModelPreview,
+  type TrialChoices,
   parseTrialJson,
   UnsafeTrialInteger,
   suiteCoversCallers,
@@ -21,6 +24,7 @@ import {
   getFormalExecution,
   getFormalSuite,
   startFormalExecution,
+  reviewTrialModels,
   type FormalExecutionCommand,
 } from '@/lib/knowbots/formal-method-execution'
 import type { ValidationCommand } from '@/lib/knowbots/formal-methods'
@@ -114,7 +118,13 @@ export function FormalMethodExecution({
           draft.allowed_callers[0] === 'host')) &&
       draft.definition.procedure.max_model_turns === 0)
   const [command, setCommand] = useState<ValidationCommand | null>(resume ?? null)
-  const [submitted, setSubmitted] = useState<FormalExecutionCommand | null>(null)
+  const [reviewed, setReviewed] = useState<{
+    scope: string
+    command: FormalExecutionCommand
+    choices: TrialChoices
+    preview: TrialModelPreview
+  } | null>(null)
+  const sending = useRef(false)
   const [suite, setSuite] = useState(() => ({ suite_id: crypto.randomUUID(), version: 1 }))
   const [cases, setCases] = useState<CaseEditor[]>(() =>
     (draft?.allowed_callers ?? ['host']).map((caller, i) => blank(i + 1, caller)),
@@ -132,6 +142,20 @@ export function FormalMethodExecution({
     enabled: !!supported && !command,
     retry: false,
   })
+  const needsReview = orchestration || instruction || cases.some((c) => c.caller === 'model')
+  const scope = JSON.stringify([
+    requestId,
+    methodId,
+    revision,
+    suite,
+    cases,
+    environment,
+    root,
+    budget,
+    timeout,
+    wait,
+  ])
+  const review = reviewed?.scope === scope ? reviewed : null
   const key = ['formal-execution', methodId, command?.run_id]
   const run = useQuery({
     queryKey: key,
@@ -166,15 +190,32 @@ export function FormalMethodExecution({
       const value = await action()
       cache.setQueryData(['formal-execution', methodId, target?.run_id], value)
     } catch (e) {
-      setError(problem(e))
-      if (e instanceof ApiClientError && [400, 403, 404, 422].includes(e.status)) return false
+      const refused =
+        e instanceof ApiClientError &&
+        ([400, 403, 404, 422].includes(e.status) || e.problem.code === 'trial_models_changed')
+      // Only a definitive refusal can clear the new run. A later GET supersedes a lost response.
+      if (command || refused) setError(problem(e))
+      if (refused) return false
     } finally {
       setBusy(false)
     }
     return true
   }
+  const reprice = async (next: FormalExecutionCommand, choices: TrialChoices) => {
+    setBusy(true)
+    setError(null)
+    setReviewed(null)
+    try {
+      const preview = await reviewTrialModels(methodId, next, choices, csrfToken)
+      setReviewed({ scope, command: next, choices, preview })
+    } catch (e) {
+      setError(problem(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const start = async () => {
-    if (!supported || disabled) return
+    if (!supported || disabled || busy || sending.current) return
     try {
       const execution = formalExecutionSpecSchema.parse({
         suite: {
@@ -217,15 +258,30 @@ export function FormalMethodExecution({
         setError('promise_coverage')
         return
       }
-      const identity = { request_id: requestId, revision, run_id: crypto.randomUUID() }
-      const next = { ...identity, execution }
-      setSubmitted(next)
+      const identity = {
+        request_id: requestId,
+        revision,
+        run_id: review?.command.run_id ?? crypto.randomUUID(),
+      }
+      const next: FormalExecutionCommand = { ...identity, execution }
+      if (needsReview && !review) {
+        await reprice(next, {})
+        return
+      }
+      if (review?.preview.issues.length) return
+      if (review?.preview.approval)
+        next.selection = { basis: review.preview.approval.basis, choices: review.choices }
+      sending.current = true
       setCommand(identity)
-      if (await perform(() => startFormalExecution(methodId, next, csrfToken), next)) {
-        onRun(identity)
-      } else {
-        setCommand(null)
-        setSubmitted(null)
+      onRun(identity)
+      setReviewed(null)
+      try {
+        if (!(await perform(() => startFormalExecution(methodId, next, csrfToken), next))) {
+          setCommand(null)
+          onRun(null)
+        }
+      } finally {
+        sending.current = false
       }
     } catch (cause) {
       setError(cause instanceof UnsafeTrialInteger ? 'unsafe_integer' : 'suite_invalid')
@@ -255,7 +311,8 @@ export function FormalMethodExecution({
         })),
       )
       setCommand(null)
-      setSubmitted(null)
+      setReviewed(null)
+      onRun(null)
     } catch (e) {
       setError(problem(e))
     } finally {
@@ -507,8 +564,19 @@ export function FormalMethodExecution({
               onChange={(e) => setWait(Number(e.target.value))}
             />
           </label>
-          <Button disabled={!validRoot} onClick={() => void start()}>
-            {t('start')}
+          {review ? (
+            <TrialModelSettings
+              review={review.preview}
+              choices={review.choices}
+              change={(next) => void reprice(review.command, next)}
+            />
+          ) : null}
+          <Button
+            className="min-h-11"
+            disabled={!validRoot || !!review?.preview.issues.length}
+            onClick={() => void start()}
+          >
+            {t(needsReview && !review ? 'reviewTrial' : 'start')}
           </Button>
         </fieldset>
       ) : null}
@@ -517,7 +585,8 @@ export function FormalMethodExecution({
           <p>
             {t('runReference')}: {command.run_id}
           </p>
-          <div className="flex gap-2">
+          {result?.models ? <TrialModelReceipt models={result.models} /> : null}
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               disabled={busy || run.isFetching}
@@ -525,7 +594,7 @@ export function FormalMethodExecution({
             >
               {t('refresh')}
             </Button>
-            {active ? (
+            {active && result ? (
               <Button
                 variant="outline"
                 disabled={busy}
@@ -536,22 +605,12 @@ export function FormalMethodExecution({
                 {t('cancel')}
               </Button>
             ) : null}
-            {error && !result && submitted ? (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void perform(() => startFormalExecution(methodId, submitted, csrfToken))
-                }
-              >
-                {t('retry')}
-              </Button>
-            ) : null}
+            {!busy && !result ? <p role="status">{t('verifyOnly')}</p> : null}
             {missing ? (
               <Button
                 disabled={busy}
                 onClick={() => {
                   setCommand(null)
-                  setSubmitted(null)
                   setError(null)
                   onRun(null)
                 }}
@@ -669,17 +728,19 @@ export function FormalMethodExecution({
       ) : null}
       {error || run.isError ? (
         <p role="alert">
-          {error === 'caller_coverage'
-            ? t('callerCoverage')
-            : error === 'method_template_examples'
-              ? t('templateExample')
-              : error === 'promise_coverage'
-                ? t('missingPromiseCase')
-                : error === 'unsafe_integer'
-                  ? t('unsafeInteger')
-                  : error === 'suite_invalid'
-                    ? t('invalid')
-                    : t('failed', { code: error ?? problem(run.error) })}
+          {error === 'trial_models_changed'
+            ? t('changed')
+            : error === 'caller_coverage'
+              ? t('callerCoverage')
+              : error === 'method_template_examples'
+                ? t('templateExample')
+                : error === 'promise_coverage'
+                  ? t('missingPromiseCase')
+                  : error === 'unsafe_integer'
+                    ? t('unsafeInteger')
+                    : error === 'suite_invalid'
+                      ? t('invalid')
+                      : t('failed', { code: error ?? problem(run.error) })}
         </p>
       ) : null}
     </section>

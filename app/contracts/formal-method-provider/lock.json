@@ -6,15 +6,17 @@
     "formal_method_compiler.py": "d26d052a28b845f2e225cb5d7fa301a5f0ce75d23be2f467d10080f95a3974d3",
     "formal_method_plan.py": "52e5dbc66e945aea8c5dae9986c11a7f1af30b61bb772757482e5380e3fbb1af",
     "formal_method_admission.py": "f2c7569de111d51c04de9f4995bcad83081c8a42e8c0176b92eb469b207df1a2",
-    "formal_method_execution.py": "1d55ce61076672c1fd7915898c24aa89790e13ded5295e948114d6da01bb9594"
+    "formal_method_execution.py": "11c5a29cd248920572734ee3b1709878debbf188af77018a4b81c1069ba5a596"
   },
   "files_sha256": {
     "branch-review-request.schema.json": "07eee402251024cb73f7348aa164e060ff5090e43cf643d4b645fc7d9a07be74",
     "draft.schema.json": "849acf85c5e6eb5fecbb9c02c9e85ba9407acf118a96325c853c70f0eac6a1d7",
-    "execution-command.schema.json": "e4421d4d29e41bb533d6289b8e446a7b06fa1a32ae8388b58dc2f3b080924135",
+    "execution-command.schema.json": "6e6bfdb5736e38574bfd8cda761c557cdf4cbdcb7fff37a9666a9432d6e6611b",
     "execution-input.schema.json": "4e7785dc9487f8a66f411a7188702d962edc05e71783307cb407e1f0e64ee30c",
-    "execution-request.schema.json": "e66e95caf6276dfc5db57746a3775a665c91d43857929b4741645cfcc6d26ff1",
-    "execution-result.schema.json": "96c2af5593f2f31ccea9ea91ceedd13ad23bca92ca8984da2c0fc70f8541afd7",
+    "execution-request.schema.json": "5f7d25c66746b2bcd1c541d30f37f1ce5772581051971b466264000230e8e55c",
+    "execution-result.schema.json": "785a1b0f844fdb9eddcdc6e6729717ebbc61e4e20e2821ad12268eeb5c6dc746",
+    "model-command.schema.json": "2a7ed2c4d382368de4b42a55d579fab95d1f8abdef89f85154ed0e2037a87602",
+    "model-preview.schema.json": "dfa88b5aca039199ded6e172d8e38d7b398961969eb0fc789846ab72cec4eec5",
     "partial-delivery-request.schema.json": "6b2f39e326c5c4952a469f96e580451f1d6b2968a730fed0993f85b4bc5ecd5e",
     "partial-delivery-result.schema.json": "1bb0ae6b1154b0503155e97b2c1557ddc4192ed0f37420513aae39fe669f0de7",
     "registration-request.schema.json": "7ccc0730d2e2ed986bb34afef527f39d7db1b8a326846583ee6115b1c988733d",

@@ -137,14 +137,95 @@ export const formalExecutionSpecSchema = z
   })
   .strict()
   .refine((v) => v.suite.cases.some((c) => c.caller === 'model') === (v.model_probe != null))
+const duty = z.enum(['executor', 'reviewer'])
+const name = z.string().min(1).max(512)
+const cost = z
+  .string()
+  .regex(/^[0-9]+(?:\.[0-9]+)?$/)
+  .nullable()
+const origin = z.enum(['default', 'personal', 'task'])
+const choices = z.partialRecord(duty, z.strictObject({ credential_id: z.uuid(), model: name }))
+const option = z
+  .strictObject({
+    credential_id: z.uuid().nullable(),
+    provider: name,
+    model: name,
+    revision: z.number().int().positive().nullable(),
+    connection_name: name.nullable(),
+    maximum: cost,
+    currency: z.literal('CNY'),
+    destination: z.string().max(4096).nullable(),
+    price_as_of: name.nullable(),
+    family: name.nullable(),
+  })
+  .refine(
+    (v) =>
+      (v.credential_id === null) === (v.revision === null) &&
+      (v.connection_name === null) === (v.revision === null),
+  )
+const role = option.safeExtend({ role_version: name, source: origin, policy: digest })
+const models = z.strictObject({
+  basis: digest,
+  sandbox_id: z.uuid(),
+  roles: z.partialRecord(duty, role).refine((r) => !!r.executor),
+})
+const row = z.strictObject({
+  role: duty,
+  role_version: name,
+  options: z.array(option),
+  selected: option.nullable(),
+  inherited: option.nullable(),
+  inherited_source: z.enum(['default', 'personal']),
+  source: origin.nullable(),
+  issue: name.nullable(),
+})
+export const trialModelPreviewSchema = z
+  .strictObject({
+    request_digest: digest,
+    rows: z.array(row).max(2),
+    approval: models.nullable(),
+    issues: z.array(name),
+    maximum: cost,
+  })
+  .refine((v) => {
+    if (
+      new Set(v.rows.map((r) => r.role)).size !== v.rows.length ||
+      !!v.approval !== (!!v.rows.length && !v.issues.length)
+    )
+      return false
+    const approved = v.approval
+    if (!approved) return true
+    return (
+      Object.keys(approved.roles).length === v.rows.length &&
+      v.rows.every((r) => {
+        const item = approved.roles[r.role]
+        return (
+          !!item &&
+          !r.issue &&
+          !!r.selected &&
+          item.source === r.source &&
+          item.role_version === r.role_version &&
+          (Object.keys(r.selected) as (keyof typeof r.selected)[]).every(
+            (k) => item[k] === r.selected?.[k],
+          )
+        )
+      })
+    )
+  })
+export type TrialModelPreview = z.infer<typeof trialModelPreviewSchema>
+export type TrialChoices = z.infer<typeof choices>
 export const formalExecutionCommandSchema = z
   .object({
     request_id: z.uuid(),
     revision: z.number().int().min(1),
     run_id: z.uuid(),
     execution: formalExecutionSpecSchema,
+    selection: z.strictObject({ basis: digest, choices }).optional(),
   })
   .strict()
+export const trialReviewSchema = formalExecutionCommandSchema
+  .omit({ selection: true })
+  .extend({ choices })
 export const formalFrozenSuiteSchema = formalSuiteInputSchema.safeExtend({ digest })
 const suiteRef = z.object({ suite_id: z.uuid(), version: z.number().int().min(1), digest }).strict()
 export const formalExecutionActionSchema = z
@@ -284,6 +365,7 @@ export const formalExecutionResultSchema = z
     request_id: z.uuid(),
     method_id: z.uuid(),
     request_digest: digest,
+    models: models.optional(),
     suite: suiteRef,
     status: state,
     admission: formalValidationSchema,

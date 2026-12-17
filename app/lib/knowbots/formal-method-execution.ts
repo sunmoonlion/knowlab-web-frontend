@@ -1,5 +1,8 @@
 import {
   formalExecutionResultSchema,
+  trialReviewSchema,
+  trialModelPreviewSchema,
+  type TrialChoices,
   branchDeliverySchema,
   type BranchDelivery,
   type ReviewCriteria,
@@ -16,7 +19,37 @@ import { parseFormalReply, type ValidationCommand } from './formal-methods'
 
 const path = (method: string) => `/api/web/v1/method-units/${encodeURIComponent(method)}/executions`
 const runPath = (method: string, run: string) => `${path(method)}/${encodeURIComponent(run)}`
-export type FormalExecutionCommand = ValidationCommand & { execution: FormalExecutionSpec }
+export type FormalExecutionCommand = ValidationCommand & {
+  execution: FormalExecutionSpec
+  selection?: { basis: string; choices: TrialChoices }
+}
+
+export async function reviewTrialModels(
+  method: string,
+  command: FormalExecutionCommand,
+  choices: TrialChoices,
+  csrfToken: string,
+) {
+  const body = trialReviewSchema.parse({ ...command, choices })
+  const review = parseFormalReply(
+    trialModelPreviewSchema,
+    await requestJson(path(method) + '/model-review', { method: 'POST', csrfToken, body }),
+  )
+  if (review.approval) {
+    const pins = review.approval.roles
+    for (const role of ['executor', 'reviewer'] as const) {
+      const requested = choices[role],
+        pin = pins[role]
+      if (
+        !!requested !== (pin?.source === 'task') ||
+        (requested &&
+          (requested.model !== pin?.model || requested.credential_id !== pin.credential_id))
+      )
+        throw new KnowbotContractError()
+    }
+  }
+  return review
+}
 
 export async function getFormalSuite(request: string, reference: FormalExecutionResult['suite']) {
   const suite = parseFormalReply(
@@ -48,6 +81,7 @@ function checked(
     (r.admission.receipt && r.admission.receipt.revision !== command.revision) ||
     (prior &&
       (r.request_digest !== prior.request_digest ||
+        !same(r.models ?? null, prior.models ?? null) ||
         JSON.stringify(r.suite) !== JSON.stringify(prior.suite) ||
         r.cases.some((c) =>
           prior.cases.some(
@@ -75,6 +109,7 @@ export async function startFormalExecution(
     command,
   )
   if (
+    r.models?.basis !== payload.selection?.basis ||
     r.suite.suite_id !== execution.suite.suite_id ||
     r.suite.version !== execution.suite.version ||
     r.cases.some(

@@ -107,7 +107,9 @@ test('opens the method directory from the signed-in sidebar before an incubation
   const methods = page
     .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name: 'Methods and skills', exact: true })
-  if (await openMenu.isVisible()) {
+  // The off-canvas link can be mounted before the mobile menu button hydrates.
+  if (await page.evaluate(() => !window.matchMedia('(min-width: 64rem)').matches)) {
+    await expect(openMenu).toBeInViewport()
     await openMenu.tap()
     await methods.tap()
   } else await methods.click()
@@ -364,10 +366,25 @@ test('anonymous studio trial login retains the exact author run and version', as
   expect(new URL(page.url()).searchParams.get('return_to')).toBe(path)
 })
 
-test('archived author application, workdraft, trial and review pages have no active endpoint', async ({request}) => {
+test('archived author application, workdraft, trial and review pages have no active endpoint', async ({
+  request,
+}) => {
   const id = '1481707b-6b82-425b-a828-934633f29711'
-  for (const path of ['applications/new',`applications/${id}/revise`,'incubation',`names/${id}`,`names/${id}/workdraft`,`names/${id}/formal-method`,'tests','review','delivery']) {
-    const response=await request.get('/zh-CN/'+path,{headers:{Cookie:'sunmoonai_knowlab_web_sid=e2e-session'},maxRedirects:0})
-    expect(response.status(),path).toBe(404)
+  for (const path of [
+    'applications/new',
+    `applications/${id}/revise`,
+    'incubation',
+    `names/${id}`,
+    `names/${id}/workdraft`,
+    `names/${id}/formal-method`,
+    'tests',
+    'review',
+    'delivery',
+  ]) {
+    const response = await request.get('/zh-CN/' + path, {
+      headers: { Cookie: 'sunmoonai_knowlab_web_sid=e2e-session' },
+      maxRedirects: 0,
+    })
+    expect(response.status(), path).toBe(404)
   }
 })
