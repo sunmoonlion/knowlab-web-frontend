@@ -616,6 +616,7 @@ function StudioForm({
     retry: false,
   })
 
+  const lookup = selectedSource?.browser
   const selectedAvailable = sourcesQuery.data?.some(
     (s) => s.license_basis !== 'pending' && JSON.stringify(s) === JSON.stringify(selectedSource),
   )
@@ -1268,8 +1269,8 @@ function StudioForm({
                           ? 1
                           : 0,
                         inputs: procedure?.inputs ?? {
-                          query: {
-                            description: '输入参数',
+                          [picked.browser?.sends ?? 'query']: {
+                            description: picked.browser?.input_label ?? '输入参数',
                             schema: { type: 'string' },
                             required: true,
                             meaning: { domain_id: 'core.text.question', vocab_version: '1' },
@@ -1299,6 +1300,7 @@ function StudioForm({
                           version: picked.version,
                           digest: picked.digest,
                           entry: picked.entry,
+                          ...(picked.browser ? { browser: picked.browser } : {}),
                           requirement_ids: [],
                         },
                       })
@@ -1317,6 +1319,32 @@ function StudioForm({
                   ))}
                 </select>
               </label>
+              {lookup && selectedSource && (
+                <section
+                  className="space-y-2 rounded-lg border p-3 text-sm break-words"
+                  aria-label={t('browserLookup')}
+                >
+                  <h4 className="font-semibold">{t('browserLookup')}</h4>
+                  <p className="break-all">{selectedSource.source}</p>
+                  <p>
+                    {t('browserScope', {
+                      input: lookup.input_label,
+                      key: lookup.sends,
+                      button: lookup.submit_label,
+                    })}
+                  </p>
+                  <p className="break-words">
+                    {t('browserResult', {
+                      path: lookup.result_path,
+                      heading: lookup.result_heading,
+                      field: lookup.result_label,
+                      value: lookup.returns,
+                      format: t(lookup.format === 'date' ? 'browserDate' : 'browserDecimal'),
+                    })}
+                  </p>
+                  <p>{t('browserApproval')}</p>
+                </section>
+              )}
               {selectedSource && sourcesQuery.isSuccess && !selectedAvailable && (
                 <p role="alert" className="break-all">
                   {t('unavailableVersion', {

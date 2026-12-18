@@ -21,7 +21,8 @@ export const formalSlotSourcePolicySchema = z
   .strict()
   .refine(
     (v) =>
-      (!v.allowed_method_ids || new Set(v.allowed_method_ids).size === v.allowed_method_ids.length) &&
+      (!v.allowed_method_ids ||
+        new Set(v.allowed_method_ids).size === v.allowed_method_ids.length) &&
       !(v.mode === 'any' && v.allowed_method_ids && v.allowed_method_ids.length > 0),
   )
 export type FormalSlotSourcePolicy = z.infer<typeof formalSlotSourcePolicySchema>
@@ -37,6 +38,29 @@ const slot = z
   })
   .strict()
 export const formalValueSlotSchema = slot
+const browserLabel = z
+  .string()
+  .max(120)
+  .regex(/^[^\p{Cc}]+$/u)
+const browserField = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/)
+const browserLookup = z
+  .object({
+    location: z.literal('cloud_browser'),
+    action: z.literal('read_once'),
+    result_path: z
+      .string()
+      .max(512)
+      .regex(/^\/[a-zA-Z0-9_/-]*$/),
+    parameter: browserField,
+    input_label: browserLabel,
+    submit_label: browserLabel,
+    result_heading: browserLabel,
+    result_label: browserLabel,
+    sends: browserField,
+    returns: browserField,
+    format: z.enum(['date', 'decimal']),
+  })
+  .strict()
 const implementation = z
   .object({
     kind: z.enum([
@@ -53,6 +77,7 @@ const implementation = z
     version: text,
     digest,
     entry: text,
+    browser: browserLookup.optional(),
     requirement_ids: z.array(name).max(30),
   })
   .strict()
