@@ -612,10 +612,13 @@ function StudioForm({
   const sourcesQuery = useQuery({
     queryKey: ['studio-sources', detail.method_id, detail.revision],
     queryFn: () => toolResources(detail.method_id, detail.revision),
+    gcTime: 0,
+    refetchOnWindowFocus: 'always',
     enabled: stepTab === 'procedure' && raw.method_kind === 'tool',
     retry: false,
   })
 
+  const sourceList = sourcesQuery.isError ? undefined : sourcesQuery.data
   const lookup = selectedSource?.browser ?? selectedSource?.local
   const lookupTitle =
     lookup?.location === 'local_browser'
@@ -623,7 +626,7 @@ function StudioForm({
       : lookup?.location === 'local_desktop'
         ? t('localApp')
         : t('browserLookup')
-  const selectedAvailable = sourcesQuery.data?.some(
+  const selectedAvailable = sourceList?.items.some(
     (s) => s.license_basis !== 'pending' && JSON.stringify(s) === JSON.stringify(selectedSource),
   )
   const saveContract = useMutation({
@@ -1255,7 +1258,7 @@ function StudioForm({
                   value={selectedSource ? JSON.stringify(selectedSource) : ''}
                   onChange={(e) => {
                     const picked =
-                      sourcesQuery.data?.find((s) => JSON.stringify(s) === e.target.value) ?? null
+                      sourceList?.items.find((s) => JSON.stringify(s) === e.target.value) ?? null
                     setSelectedSource(picked)
                     if (picked) {
                       const scope = picked.browser ?? picked.local
@@ -1316,13 +1319,22 @@ function StudioForm({
                   }}
                 >
                   <option value="">{t('chooseSourceOption')}</option>
-                  {(sourcesQuery.data ?? []).map((s) => (
+                  {(sourceList?.items ?? []).map((s, i) => (
                     <option
                       key={JSON.stringify(s)}
                       value={JSON.stringify(s)}
                       disabled={s.license_basis === 'pending'}
                     >
-                      {s.source} · {s.entry} · v{s.version}
+                      {[
+                        sourceList?.labels[i]?.title,
+                        s.entry,
+                        s.source,
+                        'v' + s.version,
+                        sourceList?.labels[i]?.purpose,
+                        sourceList?.labels[i]?.category,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </option>
                   ))}
                 </select>

@@ -159,7 +159,7 @@ export async function toolResources(methodId: string, revision: number) {
     await requestJson(
       `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/resources?revision=${revision}`,
     ),
-  ).items
+  )
 }
 
 function checkedValidation(value: unknown, methodId: string, command: ValidationCommand) {

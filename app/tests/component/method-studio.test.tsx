@@ -326,13 +326,18 @@ describe('Method Studio & Author Method Directory', () => {
         archetypes: ['S1'],
       })
       vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
-      const choices = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([source])
+      const choices = vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
+        items: [source],
+        labels: [{ title: '签收查询说明', purpose: '只作展示', category: '邮件' }],
+      })
       const patch = vi
         .spyOn(draftApi, 'patchMethodDraft')
         .mockResolvedValue({ ...detail, revision: 2, source })
       renderWith(<MethodStudioEditor methodId={REQUEST} resume={{}} csrfToken={CSRF} />)
       fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
       const option = await screen.findByRole('option', { name: /orders.example.test/ })
+      expect(option).toHaveTextContent('签收查询说明')
+      expect((option as HTMLOptionElement).value).not.toContain('只作展示')
       fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
         target: { value: option.getAttribute('value') },
       })
@@ -354,12 +359,23 @@ describe('Method Studio & Author Method Directory', () => {
       )
       const save = screen.getByRole('button', { name: zh.studio.saveProcedure })
       expect(save).toBeEnabled()
-      choices.mockResolvedValue([
-        'browser' in source
-          ? { ...source, browser: { ...source.browser, result_path: '/changed' } }
-          : { ...source, local: { ...source.local, policy_digest: 'b'.repeat(64) } },
-      ])
       const refresh = screen.getByRole('button', { name: zh.studio.refreshSources })
+      choices.mockResolvedValue({
+        items: [source],
+        labels: [{ title: '新的显示名', purpose: '不改绑定', category: '' }],
+      })
+      fireEvent.click(refresh)
+      expect(await screen.findByRole('option', { name: /新的显示名/ })).toBeVisible()
+      expect(save).toBeEnabled()
+      expect(patch).not.toHaveBeenCalled()
+      choices.mockResolvedValue({
+        items: [
+          'browser' in source
+            ? { ...source, browser: { ...source.browser, result_path: '/changed' } }
+            : { ...source, local: { ...source.local, policy_digest: 'b'.repeat(64) } },
+        ],
+        labels: [null],
+      })
       fireEvent.click(refresh)
       expect(await screen.findByText(/lookup v2/)).toBeVisible()
       expect(save).toBeDisabled()
@@ -480,7 +496,9 @@ describe('Method Studio & Author Method Directory', () => {
       archetypes: ['S1'],
     })
     vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(toolDetail)
-    const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([toolDetail.source!])
+    const resources = vi
+      .spyOn(formalApi, 'toolResources')
+      .mockResolvedValue({ items: [toolDetail.source!], labels: [null] })
     vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
       method_id: REQUEST,
       frozen_variants: [],
@@ -682,7 +700,9 @@ describe('Method Studio & Author Method Directory', () => {
       archetypes: ['S1'],
     })
     vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(m02Detail)
-    const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([])
+    const resources = vi
+      .spyOn(formalApi, 'toolResources')
+      .mockResolvedValue({ items: [], labels: [] })
     vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
       method_id: q01Id,
       frozen_variants: [],

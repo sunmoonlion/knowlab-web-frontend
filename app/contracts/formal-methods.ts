@@ -574,7 +574,24 @@ export const formalVersionSchema = z.object({
     .loose(),
   created_at: z.string(),
 })
-export const formalSourcesSchema = z.object({ items: z.array(formalSourceSchema) }).strict()
+export const formalSourcesSchema = z
+  .strictObject({
+    items: z.array(formalSourceSchema),
+    labels: z.array(
+      z
+        .strictObject({
+          title: z.string().min(1).max(100),
+          purpose: z.string().max(280),
+          category: z.string().max(80),
+        })
+        .nullable(),
+    ),
+  })
+  .refine(
+    (s) =>
+      s.items.length === s.labels.length &&
+      s.items.every((entry, i) => entry.kind === 'mcp' || !s.labels[i]),
+  )
 export const formalMethodsSchema = z
   .object({
     items: z.array(
