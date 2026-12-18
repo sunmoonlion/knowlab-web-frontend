@@ -616,7 +616,13 @@ function StudioForm({
     retry: false,
   })
 
-  const lookup = selectedSource?.browser
+  const lookup = selectedSource?.browser ?? selectedSource?.local
+  const lookupTitle =
+    lookup?.location === 'local_browser'
+      ? t('localPage')
+      : lookup?.location === 'local_desktop'
+        ? t('localApp')
+        : t('browserLookup')
   const selectedAvailable = sourcesQuery.data?.some(
     (s) => s.license_basis !== 'pending' && JSON.stringify(s) === JSON.stringify(selectedSource),
   )
@@ -1252,6 +1258,7 @@ function StudioForm({
                       sourcesQuery.data?.find((s) => JSON.stringify(s) === e.target.value) ?? null
                     setSelectedSource(picked)
                     if (picked) {
+                      const scope = picked.browser ?? picked.local
                       setProcedure({
                         ...(procedure ?? {}),
                         kind: 'direct',
@@ -1269,8 +1276,8 @@ function StudioForm({
                           ? 1
                           : 0,
                         inputs: procedure?.inputs ?? {
-                          [picked.browser?.sends ?? 'query']: {
-                            description: picked.browser?.input_label ?? '输入参数',
+                          [scope?.sends ?? 'query']: {
+                            description: scope?.input_label ?? '输入参数',
                             schema: { type: 'string' },
                             required: true,
                             meaning: { domain_id: 'core.text.question', vocab_version: '1' },
@@ -1301,6 +1308,7 @@ function StudioForm({
                           digest: picked.digest,
                           entry: picked.entry,
                           ...(picked.browser ? { browser: picked.browser } : {}),
+                          ...(picked.local ? { local: picked.local } : {}),
                           requirement_ids: [],
                         },
                       })
@@ -1322,9 +1330,9 @@ function StudioForm({
               {lookup && selectedSource && (
                 <section
                   className="space-y-2 rounded-lg border p-3 text-sm break-words"
-                  aria-label={t('browserLookup')}
+                  aria-label={lookupTitle}
                 >
-                  <h4 className="font-semibold">{t('browserLookup')}</h4>
+                  <h4 className="font-semibold">{lookupTitle}</h4>
                   <p className="break-all">{selectedSource.source}</p>
                   <p>
                     {t('browserScope', {
@@ -1335,13 +1343,21 @@ function StudioForm({
                   </p>
                   <p className="break-words">
                     {t('browserResult', {
-                      path: lookup.result_path,
+                      path:
+                        lookup.location === 'cloud_browser'
+                          ? lookup.result_path
+                          : lookup.location === 'local_browser'
+                            ? lookup.site
+                            : lookup.image + ' v' + lookup.version,
                       heading: lookup.result_heading,
                       field: lookup.result_label,
                       value: lookup.returns,
                       format: t(lookup.format === 'date' ? 'browserDate' : 'browserDecimal'),
                     })}
                   </p>
+                  {lookup.location !== 'cloud_browser' && (
+                    <p>{t('localConfirmation', { echo: lookup.echo_label })}</p>
+                  )}
                   <p>{t('browserApproval')}</p>
                 </section>
               )}

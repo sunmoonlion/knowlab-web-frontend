@@ -43,25 +43,44 @@ const browserLabel = z
   .max(120)
   .regex(/^[^\p{Cc}]+$/u)
 const browserField = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/)
-const browserLookup = z
-  .object({
-    location: z.literal('cloud_browser'),
-    action: z.literal('read_once'),
-    result_path: z
+const lookupFields = z.strictObject({
+  action: z.literal('read_once'),
+  input_label: browserLabel,
+  submit_label: browserLabel,
+  result_heading: browserLabel,
+  result_label: browserLabel,
+  sends: browserField,
+  returns: browserField,
+  format: z.enum(['date', 'decimal']),
+})
+const browserLookup = lookupFields.extend({
+  location: z.literal('cloud_browser'),
+  result_path: z
+    .string()
+    .max(512)
+    .regex(/^\/[a-zA-Z0-9_/-]*$/)
+    .refine((p) => !p.includes('//')),
+  parameter: browserField,
+})
+const pairedFields = lookupFields.extend({
+  echo_label: browserLabel,
+  policy_digest: z.string().regex(/^[a-f0-9]{64}$/),
+})
+const localLookup = z.discriminatedUnion('location', [
+  pairedFields.extend({
+    location: z.literal('local_browser'),
+    site: z
       .string()
       .max(512)
-      .regex(/^\/[a-zA-Z0-9_/-]*$/),
-    parameter: browserField,
-    input_label: browserLabel,
-    submit_label: browserLabel,
-    result_heading: browserLabel,
-    result_label: browserLabel,
-    sends: browserField,
-    returns: browserField,
-    format: z.enum(['date', 'decimal']),
-  })
-  .strict()
-const implementation = z
+      .regex(/^https:\/\/(?:[a-z0-9-]+\.)+[a-z0-9-]+\/[a-zA-Z0-9_/-]*$/),
+  }),
+  pairedFields.extend({
+    location: z.literal('local_desktop'),
+    image: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}\.exe$/),
+    version: z.string().regex(/^[0-9]{1,5}(\.[0-9]{1,5}){1,3}$/),
+  }),
+])
+const implementationFields = z
   .object({
     kind: z.enum([
       'platform',
@@ -78,9 +97,19 @@ const implementation = z
     digest,
     entry: text,
     browser: browserLookup.optional(),
+    local: localLookup.optional(),
     requirement_ids: z.array(name).max(30),
   })
   .strict()
+function singleTarget(v: {
+  kind: string
+  browser?: z.infer<typeof browserLookup>
+  local?: z.infer<typeof localLookup>
+}) {
+  const scope = v.browser ?? v.local
+  return !scope || (v.kind === 'mcp' && !(v.local && v.browser) && scope.sends !== scope.returns)
+}
+const implementation = implementationFields.refine(singleTarget)
 const permission = z
   .object({
     requirement_id: text,
@@ -358,7 +387,7 @@ export const formalDefinitionSchema = z
       .max(100),
   })
   .strict()
-export const formalSourceSchema = implementation
+export const formalSourceSchema = implementationFields
   .omit({ requirement_ids: true })
   .extend({
     asset_id: z.uuid().nullable(),
@@ -373,6 +402,8 @@ export const formalSourceSchema = implementation
       .optional(),
   })
   .strict()
+  .refine(singleTarget)
+  .refine((v) => !(v.local || v.browser) || (v.asset_id === null && v.asset_revision === null))
 const supplyInputSource = z.discriminatedUnion('source', [
   formalCallerBindingSchema,
   z.object({ source: z.literal('step'), step: name, output: name, lens: lens.optional() }).strict(),

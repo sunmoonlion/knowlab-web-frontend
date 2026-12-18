@@ -254,90 +254,118 @@ describe('Method Studio & Author Method Directory', () => {
     expect(fetcher.mock.calls.every(([url]) => String(url).endsWith('/cross-app/links'))).toBe(true)
   })
 
-  it('saves a browser lookup without a connection and stops on changed conditions', async () => {
-    const lookup = {
-      location: 'cloud_browser',
-      action: 'read_once',
-      result_path: '/detail',
-      parameter: 'id',
-      input_label: '编号',
-      submit_label: '核对',
-      result_heading: '订单',
-      result_label: '签收日期',
-      sends: 'order',
-      returns: 'received',
-      format: 'date',
-    } as const
-    const source = {
-      kind: 'mcp',
-      entry: 'lookup',
-      source: 'https://orders.example.test/orders',
-      version: '2',
-      digest: 'sha256:' + 'a'.repeat(64),
-      license_basis: 'reviewed',
-      asset_id: null,
-      asset_revision: null,
-      browser: lookup,
-    } as const
-    const detail: draftApi.MethodDraftDetail = {
-      method_id: REQUEST,
-      request_id: null,
-      workdraft_id: REQUEST,
-      revision: 1,
-      draft_contract: {
-        archetype_id: 'S1',
-        method_kind: 'tool',
-        title: '查订单',
-        purpose: '核对签收日期',
-        applies_when: [],
-        excludes: [],
-        expected_deliverables: [],
-        validation_rules: [],
-      },
-      projection: {
-        public_inputs: [],
-        what_to_return: [],
-        missing_promise_sources: [],
-        unconfirmed_paths: [],
-        ready_to_freeze: false,
-      },
-      public_contract: null,
-      definition_digest: null,
-      source: null,
-      allowed_callers: ['host'],
-      feedback: [],
-      provenance_verified: true,
-      provenance_issues: [],
-    }
-    vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
-      vocab_version: '1',
-      domains: [],
-      presets: [],
-      archetypes: ['S1'],
-    })
-    vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
-    const choices = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([source])
-    const patch = vi
-      .spyOn(draftApi, 'patchMethodDraft')
-      .mockResolvedValue({ ...detail, revision: 2, source })
-    renderWith(<MethodStudioEditor methodId={REQUEST} resume={{}} csrfToken={CSRF} />)
-    fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
-    const option = await screen.findByRole('option', { name: /orders.example.test/ })
-    fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
-      target: { value: option.getAttribute('value') },
-    })
-    const scope = screen.getByRole('region', { name: zh.studio.browserLookup })
-    expect(scope).toHaveTextContent('received')
-    expect(scope).toHaveTextContent('/detail')
-    const save = screen.getByRole('button', { name: zh.studio.saveProcedure })
-    expect(save).toBeEnabled()
-    choices.mockResolvedValue([{ ...source, browser: { ...lookup, result_path: '/changed' } }])
-    const refresh = screen.getByRole('button', { name: zh.studio.refreshSources })
-    fireEvent.click(refresh)
-    expect(await screen.findByText(/lookup v2/)).toBeVisible()
-    expect(save).toBeDisabled()
-    expect(patch).not.toHaveBeenCalled()
-  })
+  it.each(['cloud_browser', 'local_browser', 'local_desktop'] as const)(
+    'references %s without a connection and stops on changed conditions',
+    async (location) => {
+      const fields = {
+        action: 'read_once',
+        input_label: '编号',
+        submit_label: '核对',
+        result_heading: '订单',
+        result_label: '签收日期',
+        sends: 'order',
+        returns: 'received',
+        format: 'date',
+      } as const
+      const source = {
+        kind: 'mcp',
+        entry: 'lookup',
+        source: 'https://orders.example.test/orders',
+        version: '2',
+        digest: 'sha256:' + 'a'.repeat(64),
+        license_basis: 'reviewed',
+        asset_id: null,
+        asset_revision: null,
+        ...(location === 'cloud_browser'
+          ? { browser: { ...fields, location, result_path: '/detail', parameter: 'id' } }
+          : {
+              local: {
+                ...fields,
+                policy_digest: 'a'.repeat(64),
+                echo_label: 'Reference',
+                ...(location === 'local_desktop'
+                  ? { location, image: 'Delivery.exe', version: '1.2.3' }
+                  : { location, site: 'https://orders.example.test/search' }),
+              },
+            }),
+      } as const
+      const detail: draftApi.MethodDraftDetail = {
+        method_id: REQUEST,
+        request_id: null,
+        workdraft_id: REQUEST,
+        revision: 1,
+        draft_contract: {
+          archetype_id: 'S1',
+          method_kind: 'tool',
+          title: '查订单',
+          purpose: '核对签收日期',
+          applies_when: [],
+          excludes: [],
+          expected_deliverables: [],
+          validation_rules: [],
+        },
+        projection: {
+          public_inputs: [],
+          what_to_return: [],
+          missing_promise_sources: [],
+          unconfirmed_paths: [],
+          ready_to_freeze: false,
+        },
+        public_contract: null,
+        definition_digest: null,
+        source: null,
+        allowed_callers: ['host'],
+        feedback: [],
+        provenance_verified: true,
+        provenance_issues: [],
+      }
+      vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
+        vocab_version: '1',
+        domains: [],
+        presets: [],
+        archetypes: ['S1'],
+      })
+      vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
+      const choices = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([source])
+      const patch = vi
+        .spyOn(draftApi, 'patchMethodDraft')
+        .mockResolvedValue({ ...detail, revision: 2, source })
+      renderWith(<MethodStudioEditor methodId={REQUEST} resume={{}} csrfToken={CSRF} />)
+      fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
+      const option = await screen.findByRole('option', { name: /orders.example.test/ })
+      fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
+        target: { value: option.getAttribute('value') },
+      })
+      const scope = screen.getByRole('region', {
+        name:
+          location === 'cloud_browser'
+            ? zh.studio.browserLookup
+            : location === 'local_browser'
+              ? zh.studio.localPage
+              : zh.studio.localApp,
+      })
+      expect(scope).toHaveTextContent('received')
+      expect(scope).toHaveTextContent(
+        location === 'cloud_browser'
+          ? '/detail'
+          : location === 'local_browser'
+            ? '/search'
+            : 'Delivery.exe',
+      )
+      const save = screen.getByRole('button', { name: zh.studio.saveProcedure })
+      expect(save).toBeEnabled()
+      choices.mockResolvedValue([
+        'browser' in source
+          ? { ...source, browser: { ...source.browser, result_path: '/changed' } }
+          : { ...source, local: { ...source.local, policy_digest: 'b'.repeat(64) } },
+      ])
+      const refresh = screen.getByRole('button', { name: zh.studio.refreshSources })
+      fireEvent.click(refresh)
+      expect(await screen.findByText(/lookup v2/)).toBeVisible()
+      expect(save).toBeDisabled()
+      expect(patch).not.toHaveBeenCalled()
+    },
+  )
 
   it('edits pure-tool SlotSourcePolicy and spawns / rebinds invocation variants on Freeze tab', async () => {
     const allowedProducerId = '00000000-0000-4000-8000-000000000099'
