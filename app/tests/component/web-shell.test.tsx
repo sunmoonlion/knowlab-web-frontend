@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { WebShell } from '@/components/shell/web-shell'
 import { useUiStore } from '@/store/ui'
@@ -21,8 +21,35 @@ beforeEach(() => {
   useUiStore.setState({ sidebarCollapsed: false, mobileNavigationOpen: false })
 })
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('web端外壳', () => {
-  it('lists the 4 formal-first primary pages without a historical archive', async () => {
+  it('opens the shared center in a separate tab without moving the current page', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({
+        app: 'knowlab',
+        targets: { knowbench: { web_base_url: 'https://bench.example.test' } },
+      }),
+    )
+    useUiStore.setState({ sidebarCollapsed: true, mobileNavigationOpen: true })
+    shell()
+    const nav = within(screen.getByRole('navigation'))
+    const center = await nav.findByRole('link', { name: '方法技能管理中心' })
+    expect(center).toHaveAttribute(
+      'href',
+      'https://bench.example.test/zh-CN/workbench/methods?from=knowlab',
+    )
+    expect(center).toHaveAttribute('target', '_blank')
+    expect(center).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(center).not.toHaveAttribute('aria-current')
+    center.addEventListener('click', (event) => event.preventDefault())
+    fireEvent.click(center)
+    expect(useUiStore.getState().mobileNavigationOpen).toBe(false)
+    expect(useUiStore.getState().sidebarCollapsed).toBe(true)
+  })
+
+  it('keeps local navigation available when the center is not configured', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ app: 'knowlab', targets: {} }))
     shell()
     const nav = screen.getByRole('navigation', { name: '主导航' })
     const primaryLinks = within(screen.getByTestId('nav-group-primary')).getAllByRole('link')
@@ -35,7 +62,7 @@ describe('web端外壳', () => {
     expect(primaryLinks.map((a) => a.textContent?.trim())).toEqual([
       '首页',
       '方法工坊',
-      '方法与技能',
+      '方法目录',
       '知识库',
     ])
     expect(within(nav).getAllByRole('link')).toHaveLength(4)

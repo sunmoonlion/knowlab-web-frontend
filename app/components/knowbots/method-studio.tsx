@@ -17,10 +17,9 @@ import {
 import { Link, useRouter } from '@/i18n/navigation'
 import { ApiClientError } from '@/lib/common/api-client'
 import {
-  formalSources,
+  toolResources,
   formalValidation,
   freezeFormalMethod,
-  registerDirectorySource,
   submitSelfListing,
   validateFormalMethod,
   type ValidationCommand,
@@ -70,10 +69,6 @@ export type StudioInitialParams = {
   purpose?: string
   archetype?: string
   method_kind?: string
-  source_kind?: string
-  source_id?: string
-  source_version?: string
-  source_name?: string
 }
 
 export function MethodStudioHome({
@@ -95,7 +90,7 @@ export function MethodStudioHome({
   const [methodKind, setMethodKind] = useState<'tool' | 'expert'>(
     initial.method_kind === 'tool' ? 'tool' : 'expert',
   )
-  const [title, setTitle] = useState(initial.title ?? initial.source_name ?? '')
+  const [title, setTitle] = useState(initial.title ?? '')
   const [purpose, setPurpose] = useState(initial.purpose ?? '')
 
   const drafts = useQuery({
@@ -207,14 +202,6 @@ export function MethodStudioHome({
               onChange={(e) => setPurpose(e.target.value)}
             />
           </label>
-          {initial.source_id ? (
-            <p className="text-muted-foreground text-xs sm:col-span-2">
-              {t('prefilledSource', {
-                name: initial.source_name ?? initial.source_id,
-                version: initial.source_version ?? '1',
-              })}
-            </p>
-          ) : null}
           <div className="sm:col-span-2">
             <Button type="submit" disabled={!title.trim() || create.isPending}>
               {t('createAction')}
@@ -360,8 +347,11 @@ export function MethodStudioEditor({
     queryFn: fetchSlotVocabulary,
     retry: false,
   })
+  const [formGeneration, resetForm] = useState(0)
   const loaded = useQuery({
     queryKey: ['method-draft', methodId],
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryFn: () => fetchMethodDraft(methodId),
     retry: false,
   })
@@ -376,7 +366,7 @@ export function MethodStudioEditor({
 
   return (
     <StudioForm
-      key={`${loaded.data.method_id}:${loaded.data.revision}`}
+      key={`${loaded.data.method_id}:${formGeneration}`}
       detail={loaded.data}
       resume={resume}
       domains={vocab.data?.domains ?? [{ domain_id: 'core.record.object', label: '结构化记录' }]}
@@ -387,7 +377,10 @@ export function MethodStudioEditor({
       setNotice={setNotice}
       error={error}
       setError={setError}
-      onUpdated={(saved) => client.setQueryData(['method-draft', methodId], saved)}
+      onUpdated={(saved, keepEdits) => {
+        client.setQueryData(['method-draft', methodId], saved)
+        if (!keepEdits) resetForm((n) => n + 1)
+      }}
       onNavigate={(href) => router.push(href)}
     />
   )
@@ -491,7 +484,7 @@ function StudioForm({
   setNotice: (v: string | null) => void
   error: string | null
   setError: (v: string | null) => void
-  onUpdated: (v: MethodDraftDetail) => void
+  onUpdated: (v: MethodDraftDetail, keepEdits?: boolean) => void
   onNavigate: (href: string) => void
 }) {
   const t = useTranslations('studio')
@@ -517,10 +510,6 @@ function StudioForm({
   )
   const [selectedSource, setSelectedSource] = useState<FormalSource | null>(detail.source ?? null)
   const [callers, setCallers] = useState<('host' | 'model')[]>(detail.allowed_callers ?? ['host'])
-  const [inlineSourceOpen, setInlineSourceOpen] = useState(false)
-  const [inlineSourceName, setInlineSourceName] = useState('')
-  const [inlineSourceKind, setInlineSourceKind] = useState<'script' | 'instruction'>('script')
-  const [inlineSourceBody, setInlineSourceBody] = useState('')
   const [graphJson, setGraphJson] = useState<string | null>(null)
   const [graphError, setGraphError] = useState(false)
   const [invalidChecks, setInvalidChecks] = useState<number[]>([])
@@ -621,67 +610,61 @@ function StudioForm({
   })
 
   const sourcesQuery = useQuery({
-    queryKey: ['studio-sources', detail.request_id],
-    queryFn: () => formalSources(detail.request_id ?? undefined),
-    enabled: stepTab === 'procedure',
+    queryKey: ['studio-sources', detail.method_id, detail.revision],
+    queryFn: () => toolResources(detail.method_id, detail.revision),
+    enabled: stepTab === 'procedure' && raw.method_kind === 'tool',
     retry: false,
   })
 
+  const selectedAvailable = sourcesQuery.data?.some(
+    (s) => s.license_basis !== 'pending' && JSON.stringify(s) === JSON.stringify(selectedSource),
+  )
   const saveContract = useMutation({
-    mutationFn: (change: boolean | { procedure: RawObj }) =>
-      patchMethodDraft(
-        detail.method_id,
-        {
-          revision: detail.revision,
-          elements: {
-            title: title.trim(),
-            purpose: purpose.trim(),
-            applies_when: appliesText
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean),
-            excludes: excludesText
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean),
-            expected_deliverables: deliverables,
-            validation_rules: rules,
-            ...(typeof change === 'object' ? change : procedure ? { procedure } : {}),
-          },
-          ...(change ? { confirm_paths: detail.projection.unconfirmed_paths } : {}),
-          source: selectedSource,
-          allowed_callers: callers,
-        },
-        csrfToken,
-      ),
-    onSuccess: (saved) => {
-      setError(null)
-      setNotice(t('savedNotice', { revision: saved.revision }))
-      setGraphJson(null)
-      onUpdated(saved)
+    mutationFn: (change: 'contract' | { procedure: RawObj }) => {
+      const paths = detail.projection.unconfirmed_paths
+      const edit =
+        change === 'contract'
+          ? {
+              revision: detail.revision,
+              elements: {
+                title: title.trim(),
+                purpose: purpose.trim(),
+                applies_when: appliesText
+                  .split('\n')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                excludes: excludesText
+                  .split('\n')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                expected_deliverables: deliverables,
+                validation_rules: rules,
+              },
+              confirm_paths: paths.filter((path) => path !== 'element:procedure'),
+              allowed_callers: callers,
+            }
+          : {
+              revision: detail.revision,
+              elements: change,
+              confirm_paths: paths.filter((path) => path === 'element:procedure'),
+              ...(selectedSource?.asset_id && selectedSource.asset_revision
+                ? {
+                    installation: [selectedSource.asset_id, selectedSource.asset_revision] as [
+                      string,
+                      number,
+                    ],
+                  }
+                : {}),
+            }
+      return patchMethodDraft(detail.method_id, edit, csrfToken)
     },
-    onError: (exc) => setError(errorCode(exc)),
-  })
-
-  const saveInlineSource = useMutation({
-    mutationFn: () =>
-      registerDirectorySource(
-        crypto.randomUUID(),
-        1,
-        {
-          kind: inlineSourceKind,
-          name: inlineSourceName.trim(),
-          content: inlineSourceBody,
-          ...(detail.request_id ? { request_id: detail.request_id } : {}),
-        },
-        csrfToken,
-      ),
-    onSuccess: async (created) => {
-      setInlineSourceOpen(false)
-      setInlineSourceName('')
-      setInlineSourceBody('')
-      setNotice(t('sourceRegistered', { name: created.name, version: created.version }))
-      await client.invalidateQueries({ queryKey: ['studio-sources'] })
+    onSuccess: (saved, change) => {
+      setError(null)
+      setNotice(
+        t(change === 'contract' ? 'savedNotice' : 'procedureSaved', { revision: saved.revision }),
+      )
+      if (change !== 'contract') setGraphJson(null)
+      onUpdated(saved, true)
     },
     onError: (exc) => setError(errorCode(exc)),
   })
@@ -986,14 +969,16 @@ function StudioForm({
               {detail.projection.unconfirmed_paths.join(' · ')}
             </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            disabled={saveContract.isPending}
-            onClick={() => saveContract.mutate(true)}
-          >
-            {t('confirmAllProvenance')}
-          </Button>
+          {stepTab === 'contract' && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={saveContract.isPending}
+              onClick={() => saveContract.mutate('contract')}
+            >
+              {t('confirmAllProvenance')}
+            </Button>
+          )}
         </div>
       ) : null}
 
@@ -1199,7 +1184,7 @@ function StudioForm({
                 !title.trim() ||
                 !purpose.trim()
               }
-              onClick={() => saveContract.mutate(true)}
+              onClick={() => saveContract.mutate('contract')}
             >
               {t('saveAndConfirm')}
             </Button>
@@ -1241,68 +1226,25 @@ function StudioForm({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold">{t('toolSourceTitle')}</h3>
+                <CrossAppLink to="knowbench.methods" className="text-sm underline">
+                  {t('openCenter')}
+                </CrossAppLink>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setInlineSourceOpen(!inlineSourceOpen)}
+                  disabled={sourcesQuery.isFetching}
+                  onClick={() => void sourcesQuery.refetch()}
                 >
-                  {t('registerInlineSource')}
+                  {t('refreshSources')}
                 </Button>
               </div>
-              {inlineSourceOpen ? (
-                <form
-                  className="space-y-3 rounded-lg border p-4"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (inlineSourceName.trim() && inlineSourceBody.trim())
-                      saveInlineSource.mutate()
-                  }}
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="text-sm">
-                      {t('sourceKind')}
-                      <select
-                        className={inputCls}
-                        value={inlineSourceKind}
-                        onChange={(e) =>
-                          setInlineSourceKind(e.target.value as 'script' | 'instruction')
-                        }
-                      >
-                        <option value="script">{t('script')}</option>
-                        <option value="instruction">{t('instruction')}</option>
-                      </select>
-                    </label>
-                    <label className="text-sm">
-                      {t('sourceName')}
-                      <input
-                        required
-                        className={inputCls}
-                        value={inlineSourceName}
-                        onChange={(e) => setInlineSourceName(e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <label className="block text-sm">
-                    {t('sourceContent')}
-                    <textarea
-                      required
-                      rows={5}
-                      className={`${inputCls} font-mono`}
-                      value={inlineSourceBody}
-                      onChange={(e) => setInlineSourceBody(e.target.value)}
-                    />
-                  </label>
-                  <Button type="submit" size="sm" disabled={saveInlineSource.isPending}>
-                    {t('saveInlineSource')}
-                  </Button>
-                </form>
-              ) : null}
-
+              {sourcesQuery.isError && <p role="alert">{t('resourcesFailed')}</p>}
               <label className="block text-sm">
                 {t('selectBoundSource')}
                 <select
                   className={inputCls}
+                  disabled={sourcesQuery.isError || sourcesQuery.isFetching}
                   value={selectedSource ? JSON.stringify(selectedSource) : ''}
                   onChange={(e) => {
                     const picked =
@@ -1312,7 +1254,7 @@ function StudioForm({
                       setProcedure({
                         ...(procedure ?? {}),
                         kind: 'direct',
-                        instructions: procedure?.instructions || purpose,
+                        instructions: procedure?.instructions || raw.purpose?.trim() || raw.title,
                         stop_conditions: procedure?.stop_conditions ?? ['输入不合法'],
                         human_role: 'not_required',
                         ai_role: ['registered_instruction', 'skill_instruction'].includes(
@@ -1337,7 +1279,7 @@ function StudioForm({
                         outputs:
                           procedure?.outputs ??
                           Object.fromEntries(
-                            deliverables.map((d) => [
+                            (raw.expected_deliverables ?? []).map((d: RawObj) => [
                               d.promise_id,
                               {
                                 description: d.summary,
@@ -1365,12 +1307,36 @@ function StudioForm({
                 >
                   <option value="">{t('chooseSourceOption')}</option>
                   {(sourcesQuery.data ?? []).map((s) => (
-                    <option key={JSON.stringify(s)} value={JSON.stringify(s)}>
+                    <option
+                      key={JSON.stringify(s)}
+                      value={JSON.stringify(s)}
+                      disabled={s.license_basis === 'pending'}
+                    >
                       {s.source} · {s.entry} · v{s.version}
                     </option>
                   ))}
                 </select>
               </label>
+              {selectedSource && sourcesQuery.isSuccess && !selectedAvailable && (
+                <p role="alert" className="break-all">
+                  {t('unavailableVersion', {
+                    name: selectedSource.entry,
+                    version: selectedSource.version,
+                  })}
+                </p>
+              )}
+              {procedure && (
+                <label className="block text-sm">
+                  {t('resourceInstructions')}
+                  <textarea
+                    className={inputCls}
+                    rows={2}
+                    maxLength={20000}
+                    value={procedure.instructions ?? ''}
+                    onChange={(e) => setProcedure({ ...procedure, instructions: e.target.value })}
+                  />
+                </label>
+              )}
               {procedure && (
                 <p role="status">
                   {t(procedure.ai_role === 'executor' ? 'executorDuty' : 'programDuty')}
@@ -1526,8 +1492,16 @@ function StudioForm({
 
               <Button
                 type="button"
-                disabled={saveContract.isPending}
-                onClick={() => saveContract.mutate(true)}
+                disabled={
+                  saveContract.isPending ||
+                  !procedure ||
+                  !selectedSource ||
+                  !sourcesQuery.isSuccess ||
+                  sourcesQuery.isFetching ||
+                  !selectedAvailable ||
+                  !procedure.instructions?.trim()
+                }
+                onClick={() => procedure && saveContract.mutate({ procedure })}
               >
                 {t('saveProcedure')}
               </Button>
@@ -1729,7 +1703,7 @@ function StudioForm({
                   disabled={saveContract.isPending}
                   onClick={() => {
                     if (graphJson === null) {
-                      saveContract.mutate(true)
+                      if (procedure) saveContract.mutate({ procedure })
                       return
                     }
                     try {

@@ -161,7 +161,6 @@ export async function createMethodDraft(
     purpose?: string
     applies_when?: string[]
     excludes?: string[]
-    source?: z.infer<typeof formalSourceSchema> | null
     allowed_callers?: ('host' | 'model')[]
   },
   csrfToken: string,
@@ -197,12 +196,10 @@ export async function patchMethodDraft(
   methodId: string,
   body: {
     revision: number
-    elements?: Record<string, unknown>
+    elements: Record<string, unknown>
     confirm_paths?: string[]
-    source?: z.infer<typeof formalSourceSchema> | null
+    installation?: [string, number]
     allowed_callers?: ('host' | 'model')[]
-    provenance_kind?: 'edit' | 'accept' | 'copy'
-    suggestion_ref?: string | null
   },
   csrfToken: string,
 ) {
@@ -306,14 +303,11 @@ export async function createMethodVariantDraft(
 ) {
   return parseFormalReply(
     methodDraftDetailSchema,
-    await requestJson(
-      `/api/web/v1/method-drafts/${encodeURIComponent(parentMethodId)}/variants`,
-      {
-        method: 'POST',
-        csrfToken,
-        body,
-      },
-    ),
+    await requestJson(`/api/web/v1/method-drafts/${encodeURIComponent(parentMethodId)}/variants`, {
+      method: 'POST',
+      csrfToken,
+      body,
+    }),
   )
 }
 
@@ -369,14 +363,11 @@ export async function injectSharedSupply(
 ) {
   return parseFormalReply(
     methodDraftDetailSchema,
-    await requestJson(
-      `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/shared-supply`,
-      {
-        method: 'POST',
-        csrfToken,
-        body,
-      },
-    ),
+    await requestJson(`/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/shared-supply`, {
+      method: 'POST',
+      csrfToken,
+      body,
+    }),
   )
 }
 

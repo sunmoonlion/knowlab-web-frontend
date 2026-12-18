@@ -12,6 +12,8 @@ type CrossAppLinkProps = {
   // 来处的引用，例如委托的编号。对方只存、只原样显示
   refValue?: string | null
   className?: string
+  title?: string
+  onNavigate?(): void
   children: React.ReactNode
   // 目标应用没有配置、或者地址还没取到时显示什么。默认什么都不显示
   fallback?: React.ReactNode
@@ -23,6 +25,8 @@ export function CrossAppLink({
   values,
   refValue,
   className,
+  title,
+  onNavigate,
   children,
   fallback = null,
 }: CrossAppLinkProps) {
@@ -38,7 +42,13 @@ export function CrossAppLink({
   })
   if (href === null) return <>{fallback}</>
   return (
-    <a href={href} className={className} {...crossAppAnchorProps}>
+    <a
+      href={href}
+      title={title}
+      onClick={onNavigate}
+      className={className}
+      {...crossAppAnchorProps}
+    >
       {children}
     </a>
   )

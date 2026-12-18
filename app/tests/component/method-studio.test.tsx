@@ -73,7 +73,8 @@ describe('Method Studio & Author Method Directory', () => {
       definition_digest: null,
       source: null,
       allowed_callers: ['host'],
-      feedback: [], provenance_verified: true,
+      feedback: [],
+      provenance_verified: true,
       provenance_issues: [],
     }
 
@@ -183,9 +184,11 @@ describe('Method Studio & Author Method Directory', () => {
     expect(await screen.findByRole('heading', { name: zh.selection.title })).toBeVisible()
     expect(screen.getByRole('button', { name: zh.selection.start })).toBeEnabled()
     await waitFor(() =>
-      expect(fetcher.mock.calls.some(([url]) =>
-        String(url).endsWith(`/knowbot-requests/${REQUEST}/workdraft/incubations`),
-      )).toBe(true),
+      expect(
+        fetcher.mock.calls.some(([url]) =>
+          String(url).endsWith(`/knowbot-requests/${REQUEST}/workdraft/incubations`),
+        ),
+      ).toBe(true),
     )
     const field = screen.getByLabelText(zh.studio.graphJson)
     fireEvent.change(field, { target: { value: '{invalid' } })
@@ -230,37 +233,25 @@ describe('Method Studio & Author Method Directory', () => {
     })
   })
 
-  it('registers a script source inline from KnowLab /methods without round-tripping to KnowBench', async () => {
+  it('keeps the directory read-only for resources and points to the one center', async () => {
     vi.spyOn(formalApi, 'listFormalMethods').mockResolvedValue([])
-    vi.spyOn(formalApi, 'formalSources').mockResolvedValue([])
-    const registerSpy = vi.spyOn(formalApi, 'registerDirectorySource').mockResolvedValue({
-      source_id: REQUEST,
-      version: 1,
-      kind: 'script',
-      name: 'reconcile.py',
-      digest: 'sha256:' + 'a'.repeat(64),
-    })
-
+    const resources = vi.spyOn(formalApi, 'toolResources')
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json({
+        app: 'knowlab',
+        targets: { knowbench: { web_base_url: 'https://bench.example.test' } },
+      }),
+    )
     renderWith(<MethodDirectory csrfToken={CSRF} />)
-    fireEvent.click(screen.getByRole('button', { name: zh.methodDirectory.sources }))
-    fireEvent.click(
-      await screen.findByRole('button', { name: zh.methodDirectory.registerSourceInline }),
+    const center = await screen.findByRole('link', { name: zh.methodDirectory.manageSources })
+    expect(center).toHaveAttribute(
+      'href',
+      'https://bench.example.test/zh-CN/workbench/methods?from=knowlab',
     )
-    fireEvent.change(screen.getByLabelText(zh.methodDirectory.sourceName), {
-      target: { value: 'reconcile.py' },
-    })
-    fireEvent.change(screen.getByLabelText(zh.methodDirectory.sourceContent), {
-      target: { value: 'print("ok")' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: zh.methodDirectory.saveSource }))
-    await waitFor(() =>
-      expect(registerSpy).toHaveBeenCalledWith(
-        expect.any(String),
-        1,
-        { kind: 'script', name: 'reconcile.py', content: 'print("ok")' },
-        CSRF,
-      ),
-    )
+    expect(screen.queryByRole('button', { name: '实现来源' })).toBeNull()
+    expect(screen.queryByText('内联登记脚本或指令源')).toBeNull()
+    expect(resources).not.toHaveBeenCalled()
+    expect(fetcher.mock.calls.every(([url]) => String(url).endsWith('/cross-app/links'))).toBe(true)
   })
 
   it('edits pure-tool SlotSourcePolicy and spawns / rebinds invocation variants on Freeze tab', async () => {
@@ -350,7 +341,16 @@ describe('Method Studio & Author Method Directory', () => {
       },
       public_contract: null,
       definition_digest: 'sha256:' + 'c'.repeat(64),
-      source: null,
+      source: {
+        kind: 'registered_script',
+        source: REQUEST,
+        version: '1',
+        digest: 'sha256:' + 'a'.repeat(64),
+        entry: 'q01.py',
+        asset_id: null,
+        asset_revision: null,
+        license_basis: 'owner',
+      },
       allowed_callers: ['host'],
       feedback: [],
       provenance_verified: true,
@@ -367,7 +367,7 @@ describe('Method Studio & Author Method Directory', () => {
       archetypes: ['S1'],
     })
     vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(toolDetail)
-    vi.spyOn(formalApi, 'formalSources').mockResolvedValue([])
+    const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([toolDetail.source!])
     vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
       method_id: REQUEST,
       frozen_variants: [],
@@ -408,24 +408,32 @@ describe('Method Studio & Author Method Directory', () => {
     })
     const pushSpy = vi.spyOn(router, 'push')
 
-    renderWith(
-      <MethodStudioEditor methodId={REQUEST} resume={{ version: '2' }} csrfToken={CSRF} />,
-    )
+    renderWith(<MethodStudioEditor methodId={REQUEST} resume={{ version: '2' }} csrfToken={CSRF} />)
     expect(await screen.findByText(/rows\(财务报表行\)\[受管资料溯源\]/)).toBeVisible()
 
     // Step 2: Edit SlotSourcePolicy on pure tool input slot `rows`
     fireEvent.click(screen.getByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
+    await waitFor(() => expect(resources).toHaveBeenCalledWith(REQUEST, toolDetail.revision))
+    expect(screen.queryByText('内联新建脚本/指令源')).toBeNull()
+    const refresh = screen.getByRole('button', { name: zh.studio.refreshSources })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    fireEvent.click(refresh)
+    await waitFor(() => expect(resources).toHaveBeenCalledTimes(2))
     const modeSelect = await screen.findByLabelText(`${zh.studio.sourcePolicyMode} (rows)`)
     fireEvent.change(modeSelect, { target: { value: 'pinned_material_lineage' } })
     const allowInput = await screen.findByLabelText(`${zh.studio.allowedMethodIds} (rows)`)
     fireEvent.change(allowInput, { target: { value: allowedProducerId } })
-    fireEvent.click(screen.getByRole('button', { name: zh.studio.saveProcedure }))
+    const save = screen.getByRole('button', { name: zh.studio.saveProcedure })
+    await waitFor(() => expect(save).toBeEnabled())
+    fireEvent.click(save)
 
     await waitFor(() =>
       expect(patchSpy).toHaveBeenCalledWith(
         REQUEST,
-        expect.objectContaining({
-          elements: expect.objectContaining({
+        {
+          revision: toolDetail.revision,
+          confirm_paths: [],
+          elements: {
             procedure: expect.objectContaining({
               inputs: expect.objectContaining({
                 rows: expect.objectContaining({
@@ -436,8 +444,8 @@ describe('Method Studio & Author Method Directory', () => {
                 }),
               }),
             }),
-          }),
-        }),
+          },
+        },
         CSRF,
       ),
     )
@@ -446,7 +454,9 @@ describe('Method Studio & Author Method Directory', () => {
     fireEvent.click(screen.getByRole('tab', { name: '4. ' + zh.studio.steps.freeze }))
     expect(await screen.findByText(zh.studio.variantsPanelTitle)).toBeVisible()
     fireEvent.click(
-      screen.getByRole('button', { name: zh.studio.rebindVariantsAction.replace('{version}', '2') }),
+      screen.getByRole('button', {
+        name: zh.studio.rebindVariantsAction.replace('{version}', '2'),
+      }),
     )
     await waitFor(() => expect(rebindSpy).toHaveBeenCalledWith(REQUEST, 2, {}, CSRF))
     expect(await screen.findByText(/从授权财报取数核验/)).toBeVisible()
@@ -559,7 +569,7 @@ describe('Method Studio & Author Method Directory', () => {
       archetypes: ['S1'],
     })
     vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(m02Detail)
-    vi.spyOn(formalApi, 'formalSources').mockResolvedValue([])
+    const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue([])
     vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
       method_id: q01Id,
       frozen_variants: [],
@@ -583,6 +593,7 @@ describe('Method Studio & Author Method Directory', () => {
     renderWith(<MethodStudioEditor methodId={REQUEST} csrfToken={CSRF} />)
     fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
     expect(await screen.findByText(zh.studio.sharedSupplyTitle)).toBeVisible()
+    expect(resources).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'q01' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'q02' }))
@@ -618,10 +629,22 @@ describe('Method Studio & Author Method Directory', () => {
   })
 })
 
-it.each([0, 1.5, 1000000])('rejects invalid frozen version %s before sending the command', async version => {
-  const transport=vi.spyOn(globalThis,'fetch')
-  try {
-    await expect(formalApi.freezeFormalMethod(REQUEST, version, {request_id:REQUEST,revision:1,run_id:REQUEST,visibility:'private'}, CSRF)).rejects.toThrow()
-    expect(transport).not.toHaveBeenCalled()
-  } finally { transport.mockRestore() }
-})
+it.each([0, 1.5, 1000000])(
+  'rejects invalid frozen version %s before sending the command',
+  async (version) => {
+    const transport = vi.spyOn(globalThis, 'fetch')
+    try {
+      await expect(
+        formalApi.freezeFormalMethod(
+          REQUEST,
+          version,
+          { request_id: REQUEST, revision: 1, run_id: REQUEST, visibility: 'private' },
+          CSRF,
+        ),
+      ).rejects.toThrow()
+      expect(transport).not.toHaveBeenCalled()
+    } finally {
+      transport.mockRestore()
+    }
+  },
+)

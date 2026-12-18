@@ -1,8 +1,9 @@
 'use client'
 
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Blocks, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
+import { CrossAppLink } from '@/components/common/cross-app-link'
 import { AccountMenu } from '@/components/platform/account-menu'
 import { LogoutButton } from '@/components/auth/logout-button'
 import { SignedInAs } from '@/components/auth/signed-in-as'
@@ -55,7 +56,10 @@ export function WebShell({ children, locale, csrfToken, userLabel, email }: WebS
           </span>
           <strong className={cn('truncate', collapsed && 'lg:hidden')}>knowlab</strong>
         </div>
-        <nav aria-label={t('mainNavigation')} className="flex flex-1 flex-col gap-1 overflow-y-auto p-2">
+        <nav
+          aria-label={t('mainNavigation')}
+          className="flex flex-1 flex-col gap-1 overflow-y-auto p-2"
+        >
           <div className="flex flex-col gap-1" data-testid="nav-group-primary">
             {webNavigation.map((item) => (
               <NavigationLink
@@ -67,8 +71,16 @@ export function WebShell({ children, locale, csrfToken, userLabel, email }: WebS
                 onNavigate={() => setMobileOpen(false)}
               />
             ))}
+            <CrossAppLink
+              to="knowbench.methods"
+              title={t('center')}
+              className={navigationClass(false, collapsed)}
+              onNavigate={() => setMobileOpen(false)}
+            >
+              <Blocks aria-hidden className="size-4 shrink-0" />
+              <span className={cn('truncate', collapsed && 'lg:sr-only')}>{t('center')}</span>
+            </CrossAppLink>
           </div>
-
         </nav>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -119,6 +131,16 @@ export function WebShell({ children, locale, csrfToken, userLabel, email }: WebS
   )
 }
 
+function navigationClass(active: boolean, collapsed: boolean) {
+  return cn(
+    'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+    active
+      ? 'bg-sidebar-primary text-sidebar-primary-foreground font-medium'
+      : 'hover:bg-sidebar-accent',
+    collapsed && 'lg:justify-center lg:px-0',
+  )
+}
+
 function NavigationLink({
   item,
   label,
@@ -136,13 +158,7 @@ function NavigationLink({
   return (
     <Link
       href={item.path}
-      className={cn(
-        'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-        active
-          ? 'bg-sidebar-primary text-sidebar-primary-foreground font-medium'
-          : 'hover:bg-sidebar-accent',
-        collapsed && 'lg:justify-center lg:px-0',
-      )}
+      className={navigationClass(active, collapsed)}
       aria-current={active ? 'page' : undefined}
       title={collapsed ? label : undefined}
       onClick={onNavigate}

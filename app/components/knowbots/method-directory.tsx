@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useState } from 'react'
-import type { FormalSource } from '@/contracts/formal-methods'
 import { DirectoryFacets } from '@/components/common/directory-facets'
 import { allMethods } from '@/lib/directory-facets'
 import { Button } from '@/components/ui/button'
@@ -11,10 +10,8 @@ import { formalVersion } from '@/lib/cross-app/formal-version'
 import { CrossAppLink } from '@/components/common/cross-app-link'
 import {
   chooseToolInstallation,
-  formalSources,
   browseIncubationDirectory,
   listFormalMethods,
-  registerDirectorySource,
   sharedIncubationTools,
   submitSelfListing,
 } from '@/lib/knowbots/formal-methods'
@@ -29,7 +26,6 @@ type DirectoryProps = {
   revision?: number
   csrfToken?: string
   onPick?: (row: DirectoryPick) => void
-  onSource?: (source: FormalSource) => void
 }
 
 export function DraftMethodDirectory(props: DirectoryProps) {
@@ -45,29 +41,19 @@ export function DraftMethodDirectory(props: DirectoryProps) {
   )
 }
 
-export function MethodDirectory({
-  requestId,
-  revision,
-  csrfToken,
-  onPick,
-  onSource,
-}: DirectoryProps) {
+export function MethodDirectory({ requestId, revision, csrfToken, onPick }: DirectoryProps) {
   const t = useTranslations('methodDirectory')
   const locale = useLocale()
   const client = useQueryClient()
-  const [tab, setTab] = useState<'owned' | 'shared' | 'sources'>(onSource ? 'sources' : 'owned')
+  const [tab, setTab] = useState<'owned' | 'shared'>('owned')
   const [facet, setFacet] = useState(allMethods)
   const [offset, setOffset] = useState(0)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
-  const [sourceEditorOpen, setSourceEditorOpen] = useState(false)
-  const [sourceKind, setSourceKind] = useState<'script' | 'instruction'>('script')
-  const [sourceName, setSourceName] = useState('')
-  const [sourceContent, setSourceContent] = useState('')
   const [selfListed, setSelfListed] = useState<Record<string, string>>({})
   const [expandedVariantRef, setExpandedVariantRef] = useState<string | null>(null)
   const after = cursors[cursors.length - 1]
   const prefix = ['incubation-directory', requestId ?? null, revision ?? null]
-  const standalone = !onPick && !onSource && !requestId
+  const standalone = !onPick && !requestId
 
   const owned = useQuery({
     queryKey: [...prefix, 'owned', offset],
@@ -81,38 +67,10 @@ export function MethodDirectory({
     enabled: tab === 'shared' && !facet.kind,
     retry: false,
   })
-  const sources = useQuery({
-    queryKey: [...prefix, 'sources'],
-    queryFn: () => formalSources(requestId),
-    enabled: tab === 'sources',
-    retry: false,
-  })
   const filtered = useQuery({
     queryKey: [...prefix, 'browse', tab, facet, offset],
-    enabled: tab !== 'sources' && !!facet.kind,
-    queryFn: () =>
-      browseIncubationDirectory(tab === 'shared' ? 'shared' : 'owned', facet, offset, requestId),
-  })
-
-  const createSource = useMutation({
-    mutationFn: () =>
-      registerDirectorySource(
-        crypto.randomUUID(),
-        1,
-        {
-          kind: sourceKind,
-          name: sourceName.trim(),
-          content: sourceContent,
-          ...(requestId ? { request_id: requestId } : {}),
-        },
-        csrfToken!,
-      ),
-    onSuccess: async () => {
-      setSourceEditorOpen(false)
-      setSourceName('')
-      setSourceContent('')
-      await client.invalidateQueries({ queryKey: [...prefix, 'sources'] })
-    },
+    enabled: !!facet.kind,
+    queryFn: () => browseIncubationDirectory(tab, facet, offset, requestId),
   })
 
   const bindInstall = useMutation({
@@ -130,14 +88,7 @@ export function MethodDirectory({
     onSuccess: () => client.invalidateQueries({ queryKey: [...prefix, 'shared'] }),
   })
 
-  const query =
-    tab !== 'sources' && facet.kind
-      ? filtered
-      : tab === 'owned'
-        ? owned
-        : tab === 'shared'
-          ? shared
-          : sources
+  const query = facet.kind ? filtered : tab === 'owned' ? owned : shared
   const methods = facet.kind
     ? (filtered.data?.items ?? []).map((m) => ({
         title: m.title,
@@ -182,7 +133,7 @@ export function MethodDirectory({
     <section className="space-y-4" aria-label={t('title')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          {(['owned', 'shared', 'sources'] as const).map((k) => (
+          {(['owned', 'shared'] as const).map((k) => (
             <Button
               key={k}
               type="button"
@@ -204,6 +155,9 @@ export function MethodDirectory({
             <Link href={`/${locale}/studio`} className="font-medium underline">
               {t('openStudio')}
             </Link>
+            <CrossAppLink to="knowbench.methods" className="underline">
+              {t('manageSources')}
+            </CrossAppLink>
             <CrossAppLink to="knowmart.knowbots" className="underline">
               {t('browseMarket')}
             </CrossAppLink>
@@ -213,19 +167,17 @@ export function MethodDirectory({
           </div>
         ) : null}
       </div>
-      {tab !== 'sources' && (
-        <DirectoryFacets
-          shared={tab === 'shared'}
-          value={facet}
-          change={(v) => {
-            setFacet(v)
-            setOffset(0)
-            setCursors([null])
-          }}
-          categories={filtered.data?.categories}
-          total={filtered.data?.total}
-        />
-      )}
+      <DirectoryFacets
+        shared={tab === 'shared'}
+        value={facet}
+        change={(v) => {
+          setFacet(v)
+          setOffset(0)
+          setCursors([null])
+        }}
+        categories={filtered.data?.categories}
+        total={filtered.data?.total}
+      />
       {query.isError ? (
         <p role="alert">
           {t('failed')}{' '}
@@ -235,119 +187,6 @@ export function MethodDirectory({
         </p>
       ) : query.isPending ? (
         <p role="status">{t('loading')}</p>
-      ) : tab === 'sources' ? (
-        <>
-          {csrfToken ? (
-            <div className="space-y-3">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setSourceEditorOpen(!sourceEditorOpen)}
-              >
-                {t('registerSourceInline')}
-              </Button>
-              {sourceEditorOpen ? (
-                <form
-                  className="space-y-3 rounded-lg border p-4 text-sm"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (sourceName.trim() && sourceContent.trim()) createSource.mutate()
-                  }}
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label>
-                      {t('sourceKind')}
-                      <select
-                        className="bg-background mt-1 w-full rounded border p-2 text-sm"
-                        value={sourceKind}
-                        onChange={(e) => setSourceKind(e.target.value as 'script' | 'instruction')}
-                      >
-                        <option value="script">{t('script')}</option>
-                        <option value="instruction">{t('instruction')}</option>
-                      </select>
-                    </label>
-                    <label>
-                      {t('sourceName')}
-                      <input
-                        required
-                        maxLength={200}
-                        className="bg-background mt-1 w-full rounded border p-2 text-sm"
-                        value={sourceName}
-                        onChange={(e) => setSourceName(e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <label className="block">
-                    {t('sourceContent')}
-                    <textarea
-                      required
-                      rows={5}
-                      maxLength={262144}
-                      className="bg-background mt-1 w-full rounded border p-2 font-mono text-sm"
-                      value={sourceContent}
-                      onChange={(e) => setSourceContent(e.target.value)}
-                    />
-                  </label>
-                  <Button type="submit" size="sm" disabled={createSource.isPending}>
-                    {t('saveSource')}
-                  </Button>
-                </form>
-              ) : null}
-            </div>
-          ) : null}
-          <ul className="space-y-2">
-            {sources.data?.map((s) => (
-              <li
-                key={JSON.stringify([
-                  s.kind,
-                  s.source,
-                  s.entry,
-                  s.version,
-                  s.digest,
-                  s.asset_id,
-                  s.asset_revision,
-                ])}
-                className="space-y-1.5 rounded-lg border p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <strong>{s.entry}</strong> · v{s.version} ·{' '}
-                    <span className="text-muted-foreground text-xs">{s.kind}</span>
-                  </div>
-                  {s.delivery_terms ? (
-                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-                      {t('hasDeliveryTerms')}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="text-muted-foreground text-xs break-all">
-                  {s.source} · {s.digest}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {onSource && s.license_basis !== 'pending' && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => onSource(s)}>
-                      {t('pickSource')}
-                    </Button>
-                  )}
-                  {standalone && s.license_basis !== 'pending' ? (
-                    <Link
-                      href={`/${locale}/studio?method_kind=tool&source_kind=${encodeURIComponent(s.kind)}&source_name=${encodeURIComponent(s.entry)}`}
-                      className="text-xs underline"
-                    >
-                      {t('wrapAsTool')}
-                    </Link>
-                  ) : null}
-                </div>
-                {s.license_basis === 'pending' && <p className="text-xs">{t('pending')}</p>}
-              </li>
-            ))}
-          </ul>
-          {!sources.data?.length && <p>{t('empty')}</p>}
-          <CrossAppLink to="knowbench.methods" className="text-sm underline">
-            {t('manageSources')}
-          </CrossAppLink>
-        </>
       ) : (
         <>
           <ul className="space-y-2">

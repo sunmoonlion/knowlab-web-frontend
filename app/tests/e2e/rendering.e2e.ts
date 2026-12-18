@@ -106,7 +106,7 @@ test('opens the method directory from the signed-in sidebar before an incubation
   const openMenu = page.getByRole('button', { name: 'Open navigation' })
   const methods = page
     .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Methods and skills', exact: true })
+    .getByRole('link', { name: 'Method directory', exact: true })
   // The off-canvas link can be mounted before the mobile menu button hydrates.
   if (await page.evaluate(() => !window.matchMedia('(min-width: 64rem)').matches)) {
     await expect(openMenu).toBeInViewport()
@@ -114,7 +114,7 @@ test('opens the method directory from the signed-in sidebar before an incubation
     await methods.tap()
   } else await methods.click()
   await expect(page).toHaveURL(/\/en\/methods$/)
-  await expect(page.getByRole('heading', { name: 'Methods and skills', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Method directory', exact: true })).toBeVisible()
   await expect(page.getByText('Opening balance check', { exact: true })).toBeVisible()
   const categoriesSeen: (string | null)[] = []
   await page.route('**/api/web/v1/method-directory/browse/owned?**', (route) => {
@@ -297,7 +297,9 @@ test('author reviews an AI proposal, checks routing and confirms an edited step'
       },
     }),
   )
-  await page.route('**/formal-method-sources', (r) => r.fulfill({ json: { items: [] } }))
+  await page.route('**/method-drafts/*/resources?**', () => {
+    throw new Error('Expert drafts may only choose methods')
+  })
   await page.route('**/confirm-selection', async (r) => {
     expect(r.request().postDataJSON()).toMatchObject({
       revision: 1,
