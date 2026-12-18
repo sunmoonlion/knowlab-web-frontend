@@ -1,5 +1,8 @@
 'use client'
 
+import { validRoundBudget } from './round-budget'
+import { useBudgetDefault } from '@/components/platform/budget-default'
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
@@ -131,7 +134,16 @@ export function FormalMethodExecution({
   )
   const [environment, setEnvironment] = useState('')
   const [root, setRoot] = useState('')
-  const [budget, setBudget] = useState('1.00')
+  const {
+    amount: budget,
+    setAmount: setBudget,
+    notice: budgetNote,
+  } = useBudgetDefault(
+    'trial',
+    requestId + '/' + methodId + '/' + revision,
+    !!supported && !command,
+  )
+  const validBudget = validRoundBudget(budget)
   const [timeout, setTimeoutSeconds] = useState(300)
   const [wait, setWait] = useState(3600)
   const [busy, setBusy] = useState(false)
@@ -215,7 +227,7 @@ export function FormalMethodExecution({
     }
   }
   const start = async () => {
-    if (!supported || disabled || busy || sending.current) return
+    if (!supported || !validBudget || disabled || busy || sending.current) return
     try {
       const execution = formalExecutionSpecSchema.parse({
         suite: {
@@ -540,8 +552,15 @@ export function FormalMethodExecution({
           {computers.isError ? <p role="alert">{t('computersFailed')}</p> : null}
           <label className="block">
             {t('budget')}
-            <input className={input} value={budget} onChange={(e) => setBudget(e.target.value)} />
+            <input
+              inputMode="decimal"
+              className={input}
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+            />
           </label>
+          <p className="text-sm">{budgetNote}</p>
+          {budget && !validBudget && <p role="alert">{t('invalidBudget')}</p>}
           <label className="block">
             {t('timeout')}
             <input
@@ -573,7 +592,7 @@ export function FormalMethodExecution({
           ) : null}
           <Button
             className="min-h-11"
-            disabled={!validRoot || !!review?.preview.issues.length}
+            disabled={!validRoot || !validBudget || !!review?.preview.issues.length}
             onClick={() => void start()}
           >
             {t(needsReview && !review ? 'reviewTrial' : 'start')}

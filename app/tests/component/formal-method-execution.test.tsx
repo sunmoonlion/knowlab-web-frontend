@@ -268,6 +268,8 @@ function page(
       onActiveChange={onActiveChange}
     />,
   )
+  const limit = screen.queryByLabelText(t.budget)
+  if (!resume && limit) fireEvent.change(limit, { target: { value: '1.00' } })
   return { onRun, onResult, onActiveChange }
 }
 async function fill() {
@@ -299,6 +301,20 @@ it.each(['values', 'assertions'] as const)(
     expect(onRun).not.toHaveBeenCalled()
   },
 )
+
+it('keeps zero or fractional-cent defaults from starting a round', async () => {
+  const { onRun } = page()
+  await fill()
+  const start = screen.getByRole('button', { name: t.start })
+  for (const value of ['0', '0.001', '1000000']) {
+    fireEvent.change(screen.getByLabelText(t.budget), { target: { value } })
+    expect(screen.getByText(t.invalidBudget)).toBeInTheDocument()
+    expect(start).toBeDisabled()
+  }
+  fireEvent.change(screen.getByLabelText(t.budget), { target: { value: '0.01' } })
+  expect(start).toBeEnabled()
+  expect(onRun).not.toHaveBeenCalled()
+})
 
 it('starts a real suite without a model key and keeps assertions separate from tool input', async () => {
   const callbacks = page()

@@ -35,6 +35,8 @@ it('compares the visible folder with the authoring request after a directory ren
   })
   const start = display()
   expect(await screen.findByLabelText(t.folder)).toHaveValue('/workspace/new')
+  expect(screen.getByRole('button', { name: t.start })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(t.budget), { target: { value: '0.75' } })
   fireEvent.click(screen.getByRole('button', { name: t.start }))
   expect(start).toHaveBeenCalledWith(expect.objectContaining({ workspace_root: '/workspace/new' }))
 })

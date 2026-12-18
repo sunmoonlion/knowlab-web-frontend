@@ -1,5 +1,7 @@
 'use client'
 
+import { useBudgetDefault } from '@/components/platform/budget-default'
+
 import { useQuery } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
@@ -13,7 +15,8 @@ import { KEY } from './shared'
 import { INPUT, SELECT } from './workdraft-cells'
 import { Panel } from './workdraft-panels'
 
-const BUDGET = /^[0-9]{1,6}(\.[0-9]{1,2})?$/
+import { validRoundBudget } from './round-budget'
+
 export function RoundPanel({
   requestId,
   action,
@@ -38,7 +41,11 @@ export function RoundPanel({
     queryFn: () => fetchRoundComputers(requestId),
   })
   const [instruction, setInstruction] = useState(initialInstruction)
-  const [budget, setBudget] = useState('20')
+  const {
+    amount: budget,
+    setAmount: setBudget,
+    notice: budgetNote,
+  } = useBudgetDefault('work', requestId + action)
   const [picked, setPicked] = useState<string | null>(null)
   const [root, setRoot] = useState<string | null>(null)
   const noKey = computers.data?.model_key === false
@@ -53,7 +60,7 @@ export function RoundPanel({
   const remembered = last?.environment_id === env?.environment_id ? last?.workspace_root : null
   const folder =
     [root, remembered].find((value) => value && env?.roots.includes(value)) ?? env?.roots[0] ?? ''
-  const okBudget = BUDGET.test(budget) && Number(budget) > 0
+  const okBudget = validRoundBudget(budget)
   const ready =
     computers.isSuccess &&
     !noKey &&
@@ -142,6 +149,8 @@ export function RoundPanel({
           />
         </label>
       </div>
+      <p className="text-muted-foreground text-xs">{budgetNote}</p>
+      {budget && !okBudget && <p role="alert">{t('invalidBudget')}</p>}
       <p className="text-muted-foreground text-xs">{t('keyNote')}</p>
       {error ? (
         <p role="alert" className="text-destructive">
