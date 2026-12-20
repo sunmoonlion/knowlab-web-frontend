@@ -590,8 +590,34 @@ export const formalSourcesSchema = z
   .refine(
     (s) =>
       s.items.length === s.labels.length &&
-      s.items.every((entry, i) => entry.kind === 'mcp' || !s.labels[i]),
+      s.items.every(
+        (entry, i) =>
+          entry.kind !== 'registered_instruction' &&
+          (['mcp', 'registered_script'].includes(entry.kind) || !s.labels[i]),
+      ),
   )
+
+export const toolProgramSchema = z.strictObject({
+  source_id: z.uuid(),
+  version: z.number().int().positive(),
+  digest,
+  contract_digest: digest,
+  name: text,
+  purpose: text,
+  entry: text,
+  kind: z.enum(['script_file', 'cli', 'function']),
+  python: text,
+  dependencies: z.array(text),
+  input_schema: jsonObject,
+  output_schema: jsonObject,
+  suggested: z
+    .strictObject({
+      inputs: z.record(name, slot),
+      outputs: z.record(name, slot),
+    })
+    .nullable(),
+})
+export type ToolProgram = z.infer<typeof toolProgramSchema>
 export const formalMethodsSchema = z
   .object({
     items: z.array(

@@ -1,0 +1,315 @@
+'use client'
+
+import { hashKey, skipToken, useQuery } from '@tanstack/react-query'
+import { useTranslations } from 'next-intl'
+import { useState } from 'react'
+
+import { CrossAppLink } from '@/components/common/cross-app-link'
+import { Button } from '@/components/ui/button'
+import type { FormalDefinition, FormalSource } from '@/contracts/formal-methods'
+import { toolProgram, toolResources } from '@/lib/knowbots/formal-methods'
+import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
+import { matchesProgram, ToolProgramReview } from './tool-program-review'
+
+type Direct = Extract<FormalDefinition['procedure'], { kind: 'direct' }>
+type DraftOutput = {
+  promise_id: string
+  summary: string
+  expected_schema?: Record<string, unknown>
+  expected_domain_id?: string
+  delivery_mode: string
+}
+
+function isAvailable(items: FormalSource[], selected: FormalSource | null) {
+  return (
+    !!selected &&
+    items.some(
+      (item) => item.license_basis !== 'pending' && hashKey([item]) === hashKey([selected]),
+    )
+  )
+}
+
+export function useToolResource(
+  detail: MethodDraftDetail,
+  enabled: boolean,
+  procedure: Partial<Direct> | null,
+) {
+  const [selectedSource, setSelectedSource] = useState<FormalSource | null>(detail.source ?? null)
+  const [appliedContract, setAppliedContract] = useState<string | null>(null)
+
+  const sourcesQuery = useQuery({
+    queryKey: ['studio-sources', detail.method_id, detail.revision],
+    queryFn: () => toolResources(detail.method_id, detail.revision),
+    gcTime: 0,
+    refetchOnWindowFocus: 'always',
+    enabled,
+    retry: false,
+  })
+
+  const sourceList = sourcesQuery.isError ? undefined : sourcesQuery.data
+  const selectedAvailable = isAvailable(sourceList?.items ?? [], selectedSource)
+  const selectedProgram = selectedSource?.kind === 'registered_script' ? selectedSource : null
+  const interfaceQuery = useQuery({
+    queryKey: ['studio-program', detail.method_id, detail.revision, selectedProgram],
+    queryFn: selectedProgram
+      ? () => toolProgram(detail.method_id, detail.revision, selectedProgram)
+      : skipToken,
+    gcTime: 0,
+    enabled: enabled && !!selectedProgram && !!selectedAvailable,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  })
+  const program =
+    selectedProgram && selectedAvailable && interfaceQuery.isSuccess ? interfaceQuery.data : null
+  const programReady =
+    !!program &&
+    matchesProgram(procedure, program) &&
+    (!appliedContract || appliedContract === program.contract_digest)
+
+  return {
+    sourcesQuery,
+    interfaceQuery,
+    sourceList,
+    selectedSource,
+    setSelectedSource,
+    setAppliedContract,
+    selectedAvailable,
+    selectedProgram,
+    program,
+    programReady,
+    canSave:
+      selectedAvailable &&
+      sourcesQuery.isSuccess &&
+      !sourcesQuery.isFetching &&
+      (!selectedProgram || (programReady && !interfaceQuery.isFetching)),
+  }
+}
+
+export function ToolResourcePicker({
+  resource,
+  procedure,
+  setProcedure,
+  raw,
+}: {
+  resource: ReturnType<typeof useToolResource>
+  procedure: Partial<Direct> | null
+  setProcedure: (procedure: Direct) => void
+  raw: { purpose?: string; title?: string; expected_deliverables?: DraftOutput[] }
+}) {
+  const t = useTranslations('studio')
+  const {
+    sourcesQuery,
+    interfaceQuery,
+    sourceList,
+    selectedSource,
+    setSelectedSource,
+    setAppliedContract,
+    selectedAvailable,
+    selectedProgram,
+    program,
+    programReady,
+  } = resource
+  const lookup = selectedSource?.browser ?? selectedSource?.local
+  const lookupTitle =
+    lookup?.location === 'local_browser'
+      ? t('localPage')
+      : lookup?.location === 'local_desktop'
+        ? t('localApp')
+        : t('browserLookup')
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">{t('toolSourceTitle')}</h3>
+        <CrossAppLink to="knowbench.methods" className="text-sm underline">
+          {t('openCenter')}
+        </CrossAppLink>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={sourcesQuery.isFetching || interfaceQuery.isFetching}
+          onClick={async () => {
+            const refreshed = await sourcesQuery.refetch()
+            if (
+              selectedProgram &&
+              refreshed.isSuccess &&
+              isAvailable(refreshed.data.items, selectedProgram)
+            )
+              await interfaceQuery.refetch()
+          }}
+        >
+          {t('refreshSources')}
+        </Button>
+      </div>
+      {sourcesQuery.isError && <p role="alert">{t('resourcesFailed')}</p>}
+      <label className="block text-sm">
+        {t('selectBoundSource')}
+        <select
+          className="bg-background mt-1 w-full max-w-full min-w-0 rounded-md border px-3 py-2 text-sm"
+          disabled={sourcesQuery.isError || sourcesQuery.isFetching}
+          value={
+            selectedSource
+              ? JSON.stringify(
+                  sourceList?.items.find((item) => hashKey([item]) === hashKey([selectedSource])) ??
+                    selectedSource,
+                )
+              : ''
+          }
+          onChange={(e) => {
+            const picked =
+              sourceList?.items.find((s) => JSON.stringify(s) === e.target.value) ?? null
+            setSelectedSource(picked)
+            if (picked && picked.kind !== 'registered_script') {
+              setAppliedContract(null)
+              const instruction = picked.kind === 'skill_instruction'
+              const reuse = procedure?.implementation?.kind !== 'registered_script'
+              const scope = picked.browser ?? picked.local
+              setProcedure({
+                ...(procedure ?? {}),
+                kind: 'direct',
+                instructions:
+                  procedure?.instructions || raw.purpose?.trim() || raw.title || picked.entry,
+                stop_conditions: procedure?.stop_conditions ?? [t('programReview.invalidInput')],
+                human_role: 'not_required',
+                ai_role: instruction ? 'executor' : 'not_required',
+                max_model_turns: instruction ? 1 : 0,
+                inputs: (reuse ? procedure?.inputs : null) ?? {
+                  [scope?.sends ?? 'query']: {
+                    description: scope?.input_label ?? '输入参数',
+                    schema: { type: 'string' },
+                    required: true,
+                    meaning: { domain_id: 'core.text.question', vocab_version: '1' },
+                    on_missing: 'fail',
+                  },
+                },
+                outputs:
+                  (reuse ? procedure?.outputs : null) ??
+                  Object.fromEntries(
+                    (raw.expected_deliverables ?? []).map((d) => [
+                      d.promise_id,
+                      {
+                        description: d.summary,
+                        schema: d.expected_schema ?? { type: 'object' },
+                        required: d.delivery_mode === 'always',
+                        meaning: {
+                          domain_id: d.expected_domain_id ?? 'core.record.object',
+                          vocab_version: '1',
+                        },
+                        on_missing: 'fail',
+                      },
+                    ]),
+                  ),
+                implementation: {
+                  kind: picked.kind,
+                  source: picked.source,
+                  version: picked.version,
+                  digest: picked.digest,
+                  entry: picked.entry,
+                  ...(picked.browser ? { browser: picked.browser } : {}),
+                  ...(picked.local ? { local: picked.local } : {}),
+                  requirement_ids: [],
+                },
+              })
+            }
+          }}
+        >
+          <option value="">{t('chooseSourceOption')}</option>
+          {(sourceList?.items ?? []).map((s, i) => (
+            <option
+              key={JSON.stringify(s)}
+              value={JSON.stringify(s)}
+              disabled={s.license_basis === 'pending'}
+            >
+              {[
+                sourceList?.labels[i]?.title,
+                s.entry,
+                s.source,
+                'v' + s.version,
+                sourceList?.labels[i]?.purpose,
+                sourceList?.labels[i]?.category,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selectedProgram && selectedAvailable && interfaceQuery.isFetching && (
+        <p role="status">{t('programReview.loading')}</p>
+      )}
+      {selectedProgram && selectedAvailable && interfaceQuery.isError && (
+        <p role="alert">{t('programReview.failed')}</p>
+      )}
+      {selectedProgram && program && (
+        <ToolProgramReview
+          program={program}
+          current={procedure}
+          applied={programReady}
+          onApply={(fields) => {
+            setAppliedContract(program.contract_digest)
+            setProcedure({
+              kind: 'direct',
+              instructions: procedure?.instructions || raw.purpose?.trim() || program.purpose,
+              stop_conditions: procedure?.stop_conditions ?? [t('programReview.invalidInput')],
+              human_role: 'not_required',
+              ai_role: 'not_required',
+              max_model_turns: 0,
+              ...fields,
+              implementation: {
+                kind: selectedProgram.kind,
+                source: program.source_id,
+                version: String(program.version),
+                digest: program.digest,
+                entry: program.entry,
+                requirement_ids: [],
+              },
+            })
+          }}
+        />
+      )}
+      {lookup && selectedSource && (
+        <section
+          className="space-y-2 rounded-lg border p-3 text-sm break-words"
+          aria-label={lookupTitle}
+        >
+          <h4 className="font-semibold">{lookupTitle}</h4>
+          <p className="break-all">{selectedSource.source}</p>
+          <p>
+            {t('browserScope', {
+              input: lookup.input_label,
+              key: lookup.sends,
+              button: lookup.submit_label,
+            })}
+          </p>
+          <p className="break-words">
+            {t('browserResult', {
+              path:
+                lookup.location === 'cloud_browser'
+                  ? lookup.result_path
+                  : lookup.location === 'local_browser'
+                    ? lookup.site
+                    : lookup.image + ' v' + lookup.version,
+              heading: lookup.result_heading,
+              field: lookup.result_label,
+              value: lookup.returns,
+              format: t(lookup.format === 'date' ? 'browserDate' : 'browserDecimal'),
+            })}
+          </p>
+          {lookup.location !== 'cloud_browser' && (
+            <p>{t('localConfirmation', { echo: lookup.echo_label })}</p>
+          )}
+          <p>{t('browserApproval')}</p>
+        </section>
+      )}
+      {selectedSource && sourcesQuery.isSuccess && !selectedAvailable && (
+        <p role="alert" className="break-all">
+          {t('unavailableVersion', {
+            name: selectedSource.entry,
+            version: selectedSource.version,
+          })}
+        </p>
+      )}
+    </>
+  )
+}

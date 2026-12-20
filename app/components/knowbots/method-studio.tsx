@@ -10,14 +10,12 @@ import { Button } from '@/components/ui/button'
 import {
   formalChecksSchema,
   receiptCoversCallers,
-  type FormalSource,
   type FormalValidation,
   type FormalVersion,
 } from '@/contracts/formal-methods'
 import { Link, useRouter } from '@/i18n/navigation'
 import { ApiClientError } from '@/lib/common/api-client'
 import {
-  toolResources,
   formalValidation,
   freezeFormalMethod,
   submitSelfListing,
@@ -45,6 +43,7 @@ import {
   type RebindVariantsResult,
 } from '@/lib/knowbots/method-drafts'
 import { FormalMethodExecution } from './formal-method-execution'
+import { useToolResource, ToolResourcePicker } from './tool-resource-picker'
 import { TrialPermissions } from './trial-permissions'
 import { SelectionPanel } from './selection-panel'
 import { DraftMethodDirectory } from './method-directory'
@@ -508,7 +507,6 @@ function StudioForm({
   const [procedure, setProcedure] = useState<RawObj | null>(() =>
     raw.procedure ? structuredClone(raw.procedure) : null,
   )
-  const [selectedSource, setSelectedSource] = useState<FormalSource | null>(detail.source ?? null)
   const [callers, setCallers] = useState<('host' | 'model')[]>(detail.allowed_callers ?? ['host'])
   const [graphJson, setGraphJson] = useState<string | null>(null)
   const [graphError, setGraphError] = useState(false)
@@ -609,26 +607,12 @@ function StudioForm({
     retry: false,
   })
 
-  const sourcesQuery = useQuery({
-    queryKey: ['studio-sources', detail.method_id, detail.revision],
-    queryFn: () => toolResources(detail.method_id, detail.revision),
-    gcTime: 0,
-    refetchOnWindowFocus: 'always',
-    enabled: stepTab === 'procedure' && raw.method_kind === 'tool',
-    retry: false,
-  })
-
-  const sourceList = sourcesQuery.isError ? undefined : sourcesQuery.data
-  const lookup = selectedSource?.browser ?? selectedSource?.local
-  const lookupTitle =
-    lookup?.location === 'local_browser'
-      ? t('localPage')
-      : lookup?.location === 'local_desktop'
-        ? t('localApp')
-        : t('browserLookup')
-  const selectedAvailable = sourceList?.items.some(
-    (s) => s.license_basis !== 'pending' && JSON.stringify(s) === JSON.stringify(selectedSource),
+  const resource = useToolResource(
+    detail,
+    stepTab === 'procedure' && raw.method_kind === 'tool',
+    procedure,
   )
+  const { selectedSource, selectedProgram, programReady, program } = resource
   const saveContract = useMutation({
     mutationFn: (change: 'contract' | { procedure: RawObj }) => {
       const paths = detail.projection.unconfirmed_paths
@@ -656,6 +640,9 @@ function StudioForm({
           : {
               revision: detail.revision,
               elements: change,
+              ...(program && programReady
+                ? { program_contract_digest: program.contract_digest }
+                : {}),
               confirm_paths: paths.filter((path) => path === 'element:procedure'),
               ...(selectedSource?.asset_id && selectedSource.asset_revision
                 ? {
@@ -1234,154 +1221,13 @@ function StudioForm({
             ))}
           {raw.method_kind === 'tool' ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-semibold">{t('toolSourceTitle')}</h3>
-                <CrossAppLink to="knowbench.methods" className="text-sm underline">
-                  {t('openCenter')}
-                </CrossAppLink>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={sourcesQuery.isFetching}
-                  onClick={() => void sourcesQuery.refetch()}
-                >
-                  {t('refreshSources')}
-                </Button>
-              </div>
-              {sourcesQuery.isError && <p role="alert">{t('resourcesFailed')}</p>}
-              <label className="block text-sm">
-                {t('selectBoundSource')}
-                <select
-                  className={inputCls}
-                  disabled={sourcesQuery.isError || sourcesQuery.isFetching}
-                  value={selectedSource ? JSON.stringify(selectedSource) : ''}
-                  onChange={(e) => {
-                    const picked =
-                      sourceList?.items.find((s) => JSON.stringify(s) === e.target.value) ?? null
-                    setSelectedSource(picked)
-                    if (picked) {
-                      const scope = picked.browser ?? picked.local
-                      setProcedure({
-                        ...(procedure ?? {}),
-                        kind: 'direct',
-                        instructions: procedure?.instructions || raw.purpose?.trim() || raw.title,
-                        stop_conditions: procedure?.stop_conditions ?? ['输入不合法'],
-                        human_role: 'not_required',
-                        ai_role: ['registered_instruction', 'skill_instruction'].includes(
-                          picked.kind,
-                        )
-                          ? 'executor'
-                          : 'not_required',
-                        max_model_turns: ['registered_instruction', 'skill_instruction'].includes(
-                          picked.kind,
-                        )
-                          ? 1
-                          : 0,
-                        inputs: procedure?.inputs ?? {
-                          [scope?.sends ?? 'query']: {
-                            description: scope?.input_label ?? '输入参数',
-                            schema: { type: 'string' },
-                            required: true,
-                            meaning: { domain_id: 'core.text.question', vocab_version: '1' },
-                            on_missing: 'fail',
-                          },
-                        },
-                        outputs:
-                          procedure?.outputs ??
-                          Object.fromEntries(
-                            (raw.expected_deliverables ?? []).map((d: RawObj) => [
-                              d.promise_id,
-                              {
-                                description: d.summary,
-                                schema: d.expected_schema ?? { type: 'object' },
-                                required: d.delivery_mode === 'always',
-                                meaning: {
-                                  domain_id: d.expected_domain_id ?? 'core.record.object',
-                                  vocab_version: '1',
-                                },
-                                on_missing: 'fail',
-                              },
-                            ]),
-                          ),
-                        implementation: {
-                          kind: picked.kind,
-                          source: picked.source,
-                          version: picked.version,
-                          digest: picked.digest,
-                          entry: picked.entry,
-                          ...(picked.browser ? { browser: picked.browser } : {}),
-                          ...(picked.local ? { local: picked.local } : {}),
-                          requirement_ids: [],
-                        },
-                      })
-                    }
-                  }}
-                >
-                  <option value="">{t('chooseSourceOption')}</option>
-                  {(sourceList?.items ?? []).map((s, i) => (
-                    <option
-                      key={JSON.stringify(s)}
-                      value={JSON.stringify(s)}
-                      disabled={s.license_basis === 'pending'}
-                    >
-                      {[
-                        sourceList?.labels[i]?.title,
-                        s.entry,
-                        s.source,
-                        'v' + s.version,
-                        sourceList?.labels[i]?.purpose,
-                        sourceList?.labels[i]?.category,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {lookup && selectedSource && (
-                <section
-                  className="space-y-2 rounded-lg border p-3 text-sm break-words"
-                  aria-label={lookupTitle}
-                >
-                  <h4 className="font-semibold">{lookupTitle}</h4>
-                  <p className="break-all">{selectedSource.source}</p>
-                  <p>
-                    {t('browserScope', {
-                      input: lookup.input_label,
-                      key: lookup.sends,
-                      button: lookup.submit_label,
-                    })}
-                  </p>
-                  <p className="break-words">
-                    {t('browserResult', {
-                      path:
-                        lookup.location === 'cloud_browser'
-                          ? lookup.result_path
-                          : lookup.location === 'local_browser'
-                            ? lookup.site
-                            : lookup.image + ' v' + lookup.version,
-                      heading: lookup.result_heading,
-                      field: lookup.result_label,
-                      value: lookup.returns,
-                      format: t(lookup.format === 'date' ? 'browserDate' : 'browserDecimal'),
-                    })}
-                  </p>
-                  {lookup.location !== 'cloud_browser' && (
-                    <p>{t('localConfirmation', { echo: lookup.echo_label })}</p>
-                  )}
-                  <p>{t('browserApproval')}</p>
-                </section>
-              )}
-              {selectedSource && sourcesQuery.isSuccess && !selectedAvailable && (
-                <p role="alert" className="break-all">
-                  {t('unavailableVersion', {
-                    name: selectedSource.entry,
-                    version: selectedSource.version,
-                  })}
-                </p>
-              )}
-              {procedure && (
+              <ToolResourcePicker
+                resource={resource}
+                raw={raw}
+                procedure={procedure}
+                setProcedure={setProcedure}
+              />
+              {procedure && (!selectedProgram || programReady) && (
                 <label className="block text-sm">
                   {t('resourceInstructions')}
                   <textarea
@@ -1393,168 +1239,174 @@ function StudioForm({
                   />
                 </label>
               )}
-              {procedure && (
+              {procedure && (!selectedProgram || programReady) && (
                 <p role="status">
                   {t(procedure.ai_role === 'executor' ? 'executorDuty' : 'programDuty')}
                 </p>
               )}
 
-              <div className="space-y-3 rounded-lg border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-sm font-semibold">{t('toolInputsPolicyTitle')}</h4>
-                    <p className="text-muted-foreground text-xs">{t('toolInputsPolicyHint')}</p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      const currentInputs = { ...(procedure?.inputs ?? {}) }
-                      const slotId = `input_${Object.keys(currentInputs).length + 1}`
-                      currentInputs[slotId] = {
-                        description: '输入数据槽',
-                        schema: { type: 'object' },
-                        required: true,
-                        meaning: {
-                          domain_id: domains[0]?.domain_id ?? 'core.record.object',
-                          vocab_version: '1',
-                        },
-                        on_missing: 'fail',
-                      }
-                      setProcedure({ ...(procedure ?? { kind: 'direct' }), inputs: currentInputs })
-                    }}
-                  >
-                    {t('addToolInputSlot')}
-                  </Button>
-                </div>
-                {Object.entries((procedure?.inputs ?? {}) as Record<string, RawObj>).map(
-                  ([slotName, slotSpec]) => {
-                    const policyMode: string = slotSpec?.source_policy?.mode ?? 'any'
-                    const allowedIdsText: string = Array.isArray(
-                      slotSpec?.source_policy?.allowed_method_ids,
-                    )
-                      ? slotSpec.source_policy.allowed_method_ids.join(', ')
-                      : ''
-                    const updateSlot = (patch: RawObj) => {
-                      const nextSlot = { ...slotSpec, ...patch }
-                      if (!nextSlot.source_policy || nextSlot.source_policy.mode === 'any') {
-                        delete nextSlot.source_policy
-                      }
-                      setProcedure({
-                        ...(procedure ?? {}),
-                        inputs: {
-                          ...(procedure?.inputs ?? {}),
-                          [slotName]: nextSlot,
-                        },
-                      })
-                    }
-                    return (
-                      <div
-                        key={slotName}
-                        className="grid gap-2 rounded-lg border p-3 text-xs sm:grid-cols-2"
+              {(!selectedProgram || programReady) && (
+                <div className="space-y-3 rounded-lg border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-semibold">{t('toolInputsPolicyTitle')}</h4>
+                      <p className="text-muted-foreground text-xs">{t('toolInputsPolicyHint')}</p>
+                    </div>
+                    {!selectedProgram && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const currentInputs = { ...(procedure?.inputs ?? {}) }
+                          const slotId = `input_${Object.keys(currentInputs).length + 1}`
+                          currentInputs[slotId] = {
+                            description: '输入数据槽',
+                            schema: { type: 'object' },
+                            required: true,
+                            meaning: {
+                              domain_id: domains[0]?.domain_id ?? 'core.record.object',
+                              vocab_version: '1',
+                            },
+                            on_missing: 'fail',
+                          }
+                          setProcedure({
+                            ...(procedure ?? { kind: 'direct' }),
+                            inputs: currentInputs,
+                          })
+                        }}
                       >
-                        <label>
-                          {t('inputSlotName')}
-                          <input className={inputCls} value={slotName} readOnly />
-                        </label>
-                        <label>
-                          {t('domainVocabulary')}
-                          <select
-                            className={inputCls}
-                            value={slotSpec?.meaning?.domain_id ?? 'core.record.object'}
-                            onChange={(e) =>
-                              updateSlot({
-                                meaning: {
-                                  ...(slotSpec?.meaning ?? { vocab_version: '1' }),
-                                  domain_id: e.target.value,
-                                },
-                              })
-                            }
-                          >
-                            {domains.map((d) => (
-                              <option key={d.domain_id} value={d.domain_id}>
-                                {d.label} ({d.domain_id})
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="sm:col-span-2">
-                          {t('slotDescription')} ({slotName})
-                          <input
-                            className={inputCls}
-                            value={String(slotSpec?.description ?? '')}
-                            onChange={(e) => updateSlot({ description: e.target.value })}
-                          />
-                        </label>
-                        <label className="sm:col-span-2">
-                          {t('sourcePolicyMode')} ({slotName})
-                          <select
-                            className={inputCls}
-                            value={policyMode}
-                            onChange={(e) => {
-                              const nextMode = e.target.value
-                              if (nextMode === 'any') {
-                                updateSlot({ source_policy: undefined })
-                              } else {
+                        {t('addToolInputSlot')}
+                      </Button>
+                    )}
+                  </div>
+                  {Object.entries((procedure?.inputs ?? {}) as Record<string, RawObj>).map(
+                    ([slotName, slotSpec]) => {
+                      const policyMode: string = slotSpec?.source_policy?.mode ?? 'any'
+                      const allowedIdsText: string = Array.isArray(
+                        slotSpec?.source_policy?.allowed_method_ids,
+                      )
+                        ? slotSpec.source_policy.allowed_method_ids.join(', ')
+                        : ''
+                      const updateSlot = (patch: RawObj) => {
+                        const nextSlot = { ...slotSpec, ...patch }
+                        if (!nextSlot.source_policy || nextSlot.source_policy.mode === 'any') {
+                          delete nextSlot.source_policy
+                        }
+                        setProcedure({
+                          ...(procedure ?? {}),
+                          inputs: {
+                            ...(procedure?.inputs ?? {}),
+                            [slotName]: nextSlot,
+                          },
+                        })
+                      }
+                      return (
+                        <div
+                          key={slotName}
+                          className="grid gap-2 rounded-lg border p-3 text-xs sm:grid-cols-2"
+                        >
+                          <label>
+                            {t('inputSlotName')}
+                            <input className={inputCls} value={slotName} readOnly />
+                          </label>
+                          <label>
+                            {t('domainVocabulary')}
+                            <select
+                              className={inputCls}
+                              value={slotSpec?.meaning?.domain_id ?? 'core.record.object'}
+                              onChange={(e) =>
                                 updateSlot({
-                                  source_policy: {
-                                    mode: nextMode,
-                                    ...(slotSpec?.source_policy?.allowed_method_ids?.length
-                                      ? {
-                                          allowed_method_ids:
-                                            slotSpec.source_policy.allowed_method_ids,
-                                        }
-                                      : {}),
+                                  meaning: {
+                                    ...(slotSpec?.meaning ?? { vocab_version: '1' }),
+                                    domain_id: e.target.value,
                                   },
                                 })
                               }
-                            }}
-                          >
-                            <option value="any">{t('sourcePolicy.any')}</option>
-                            <option value="verified_step">{t('sourcePolicy.verified_step')}</option>
-                            <option value="pinned_material_lineage">
-                              {t('sourcePolicy.pinned_material_lineage')}
-                            </option>
-                          </select>
-                        </label>
-                        {policyMode !== 'any' ? (
+                            >
+                              {domains.map((d) => (
+                                <option key={d.domain_id} value={d.domain_id}>
+                                  {d.label} ({d.domain_id})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <label className="sm:col-span-2">
-                            {t('allowedMethodIds')} ({slotName})
+                            {t('slotDescription')} ({slotName})
                             <input
-                              className={`${inputCls} font-mono`}
-                              value={allowedIdsText}
-                              placeholder="00000000-0000-4000-8000-000000000001"
-                              onChange={(e) => {
-                                const ids = e.target.value
-                                  .split(/[,\s]+/)
-                                  .map((x) => x.trim())
-                                  .filter(Boolean)
-                                updateSlot({
-                                  source_policy: {
-                                    mode: policyMode,
-                                    ...(ids.length > 0 ? { allowed_method_ids: ids } : {}),
-                                  },
-                                })
-                              }}
+                              className={inputCls}
+                              value={String(slotSpec?.description ?? '')}
+                              onChange={(e) => updateSlot({ description: e.target.value })}
                             />
                           </label>
-                        ) : null}
-                      </div>
-                    )
-                  },
-                )}
-              </div>
+                          <label className="sm:col-span-2">
+                            {t('sourcePolicyMode')} ({slotName})
+                            <select
+                              className={inputCls}
+                              value={policyMode}
+                              onChange={(e) => {
+                                const nextMode = e.target.value
+                                if (nextMode === 'any') {
+                                  updateSlot({ source_policy: undefined })
+                                } else {
+                                  updateSlot({
+                                    source_policy: {
+                                      mode: nextMode,
+                                      ...(slotSpec?.source_policy?.allowed_method_ids?.length
+                                        ? {
+                                            allowed_method_ids:
+                                              slotSpec.source_policy.allowed_method_ids,
+                                          }
+                                        : {}),
+                                    },
+                                  })
+                                }
+                              }}
+                            >
+                              <option value="any">{t('sourcePolicy.any')}</option>
+                              <option value="verified_step">
+                                {t('sourcePolicy.verified_step')}
+                              </option>
+                              <option value="pinned_material_lineage">
+                                {t('sourcePolicy.pinned_material_lineage')}
+                              </option>
+                            </select>
+                          </label>
+                          {policyMode !== 'any' ? (
+                            <label className="sm:col-span-2">
+                              {t('allowedMethodIds')} ({slotName})
+                              <input
+                                className={`${inputCls} font-mono`}
+                                value={allowedIdsText}
+                                placeholder="00000000-0000-4000-8000-000000000001"
+                                onChange={(e) => {
+                                  const ids = e.target.value
+                                    .split(/[,\s]+/)
+                                    .map((x) => x.trim())
+                                    .filter(Boolean)
+                                  updateSlot({
+                                    source_policy: {
+                                      mode: policyMode,
+                                      ...(ids.length > 0 ? { allowed_method_ids: ids } : {}),
+                                    },
+                                  })
+                                }}
+                              />
+                            </label>
+                          ) : null}
+                        </div>
+                      )
+                    },
+                  )}
+                </div>
+              )}
 
               <Button
                 type="button"
                 disabled={
                   saveContract.isPending ||
                   !procedure ||
-                  !selectedSource ||
-                  !sourcesQuery.isSuccess ||
-                  sourcesQuery.isFetching ||
-                  !selectedAvailable ||
+                  !resource.canSave ||
                   !procedure.instructions?.trim()
                 }
                 onClick={() => procedure && saveContract.mutate({ procedure })}
@@ -2209,7 +2061,11 @@ function StudioForm({
       ) : null}
       {error ? (
         <p role="alert" className="text-destructive text-sm">
-          {t('saveError', { code: error })}
+          {error === 'program_interface_mismatch' || error === 'method_resource_changed'
+            ? t('programReview.failed')
+            : error === 'workdraft_revision'
+              ? t('draftConflict')
+              : t('saveError', { code: error })}
         </p>
       ) : null}
 

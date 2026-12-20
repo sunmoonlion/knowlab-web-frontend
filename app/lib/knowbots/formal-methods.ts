@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { directoryBrowseSchema, type Facet } from '@/lib/directory-facets'
 import {
   formalSourcesSchema,
+  type FormalSource,
+  toolProgramSchema,
   formalMethodsSchema,
   formalValidationSchema,
   formalVersionSchema,
@@ -160,6 +162,30 @@ export async function toolResources(methodId: string, revision: number) {
       `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/resources?revision=${revision}`,
     ),
   )
+}
+
+export async function toolProgram(methodId: string, revision: number, source: FormalSource) {
+  if (
+    source.kind !== 'registered_script' ||
+    !z.uuid().safeParse(source.source).success ||
+    !/^[1-9]\d{0,9}$/.test(source.version)
+  )
+    throw new KnowbotContractError()
+  const params = new URLSearchParams({ revision: String(revision), digest: source.digest })
+  const program = parseFormalReply(
+    toolProgramSchema,
+    await requestJson(
+      `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/resources/programs/${source.source}/${source.version}?${params}`,
+    ),
+  )
+  if (
+    program.source_id !== source.source ||
+    String(program.version) !== source.version ||
+    program.digest !== source.digest ||
+    program.entry !== source.entry
+  )
+    throw new KnowbotContractError()
+  return program
 }
 
 function checkedValidation(value: unknown, methodId: string, command: ValidationCommand) {

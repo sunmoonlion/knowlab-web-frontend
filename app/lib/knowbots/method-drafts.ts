@@ -199,6 +199,7 @@ export async function patchMethodDraft(
     elements: Record<string, unknown>
     confirm_paths?: string[]
     installation?: [string, number]
+    program_contract_digest?: string
     allowed_callers?: ('host' | 'model')[]
   },
   csrfToken: string,

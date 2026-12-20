@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { MethodDirectory } from '@/components/knowbots/method-directory'
 import { MethodStudioEditor, MethodStudioHome } from '@/components/knowbots/method-studio'
+import { formalSourcesSchema, toolProgramSchema } from '@/contracts/formal-methods'
 import * as formalApi from '@/lib/knowbots/formal-methods'
 import * as draftApi from '@/lib/knowbots/method-drafts'
 import zh from '@/messages/zh-CN.json'
@@ -383,6 +384,130 @@ describe('Method Studio & Author Method Directory', () => {
     },
   )
 
+  it('reviews exact program fields before applying and blocks save after withdrawal', async () => {
+    const source = {
+      kind: 'registered_script',
+      source: REQUEST,
+      entry: 'days.py',
+      version: '2',
+      digest: 'sha256:' + 'e'.repeat(64),
+      license_basis: 'owner',
+      asset_id: null,
+      asset_revision: null,
+    } as const
+    const detail: draftApi.MethodDraftDetail = {
+      method_id: REQUEST,
+      request_id: null,
+      workdraft_id: REQUEST,
+      revision: 1,
+      draft_contract: {
+        archetype_id: 'S1',
+        method_kind: 'tool',
+        title: '日期差',
+        purpose: '计算间隔',
+        applies_when: [],
+        excludes: [],
+        expected_deliverables: [],
+        validation_rules: [],
+      },
+      projection: {
+        public_inputs: [],
+        what_to_return: [],
+        unconfirmed_paths: [],
+        missing_promise_sources: [],
+        ready_to_freeze: false,
+      },
+      public_contract: null,
+      definition_digest: null,
+      source: null,
+      allowed_callers: ['host'],
+      feedback: [],
+      provenance_verified: true,
+      provenance_issues: [],
+    }
+    const slot = {
+      description: '日期',
+      required: true,
+      schema: { type: 'string', format: 'date' },
+      meaning: {},
+      on_missing: 'fail',
+    }
+    const program = toolProgramSchema.parse({
+      name: '相隔天数',
+      purpose: '计算两个日期的天数差',
+      source_id: REQUEST,
+      version: 2,
+      digest: source.digest,
+      entry: source.entry,
+      contract_digest: 'sha256:' + '1'.repeat(64),
+      kind: 'cli',
+      python: '3.13',
+      dependencies: [],
+      input_schema: {},
+      output_schema: {},
+      suggested: {
+        inputs: { start_date: slot, end_date: slot },
+        outputs: { days: { ...slot, description: '天数', schema: { type: 'integer' } } },
+      },
+    })
+    vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
+    vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
+      vocab_version: '1',
+      domains: [],
+      presets: [],
+      archetypes: ['S1'],
+    })
+    const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
+      items: [source],
+      labels: [{ title: program.name, purpose: program.purpose, category: '' }],
+    })
+    const read = vi.spyOn(formalApi, 'toolProgram').mockResolvedValue(program)
+    const save = vi
+      .spyOn(draftApi, 'patchMethodDraft')
+      .mockResolvedValue({ ...detail, source, revision: 2 })
+    renderWith(<MethodStudioEditor methodId={REQUEST} resume={{}} csrfToken={CSRF} />)
+    fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
+    await screen.findByRole('option', { name: /相隔天数/ })
+    fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
+      target: { value: JSON.stringify(source) },
+    })
+    const apply = await screen.findByRole('button', { name: zh.studio.programReview.apply })
+    expect(
+      formalSourcesSchema.safeParse({
+        items: [{ ...source, kind: 'registered_instruction' }],
+        labels: [null],
+      }).success,
+    ).toBe(false)
+    expect(read).toHaveBeenCalledWith(REQUEST, 1, source)
+    expect(screen.getByText('start_date')).toBeVisible()
+    const submit = screen.getByRole('button', { name: zh.studio.saveProcedure })
+    expect(submit).toBeDisabled()
+    fireEvent.click(apply)
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: zh.studio.addToolInputSlot })).toBeNull()
+    fireEvent.click(submit)
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        REQUEST,
+        expect.objectContaining({
+          program_contract_digest: program.contract_digest,
+          elements: {
+            procedure: expect.objectContaining({ ...program.suggested, max_model_turns: 0 }),
+          },
+        }),
+        CSRF,
+      ),
+    )
+    await waitFor(() => expect(read).toHaveBeenCalledWith(REQUEST, 2, source))
+    const refresh = screen.getByRole('button', { name: zh.studio.refreshSources })
+    await waitFor(() => expect(refresh).toBeEnabled())
+    resources.mockResolvedValue({ items: [], labels: [] })
+    fireEvent.click(refresh)
+    expect(await screen.findByText(/days.py v2/)).toBeVisible()
+    expect(submit).toBeDisabled()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('edits pure-tool SlotSourcePolicy and spawns / rebinds invocation variants on Freeze tab', async () => {
     const allowedProducerId = '00000000-0000-4000-8000-000000000099'
     const variantDraftId = '00000000-0000-4000-8000-000000000088'
@@ -499,6 +624,24 @@ describe('Method Studio & Author Method Directory', () => {
     const resources = vi
       .spyOn(formalApi, 'toolResources')
       .mockResolvedValue({ items: [toolDetail.source!], labels: [null] })
+    const program = toolProgramSchema.parse({
+      name: '平表核验',
+      purpose: '核对差额',
+      source_id: REQUEST,
+      version: 1,
+      digest: toolDetail.source!.digest,
+      entry: 'q01.py',
+      contract_digest: 'sha256:' + '2'.repeat(64),
+      kind: 'script_file',
+      python: '3.13',
+      dependencies: [],
+      input_schema: {},
+      output_schema: {},
+      suggested: (({ inputs, outputs }) => ({ inputs, outputs }))(
+        toolDetail.draft_contract.procedure as { inputs: unknown; outputs: unknown },
+      ),
+    })
+    vi.spyOn(formalApi, 'toolProgram').mockResolvedValue(program)
     vi.spyOn(draftApi, 'listMethodVariants').mockResolvedValue({
       method_id: REQUEST,
       frozen_variants: [],
@@ -563,6 +706,7 @@ describe('Method Studio & Author Method Directory', () => {
         REQUEST,
         {
           revision: toolDetail.revision,
+          program_contract_digest: program.contract_digest,
           confirm_paths: [],
           elements: {
             procedure: expect.objectContaining({
