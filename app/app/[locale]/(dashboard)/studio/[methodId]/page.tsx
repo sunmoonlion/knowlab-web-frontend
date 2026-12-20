@@ -32,7 +32,12 @@ export default async function StudioDetailPage({
   return (
     <>
       <h1 className="mb-4 text-2xl font-semibold tracking-tight">{t('editorTitle')}</h1>
-      <MethodStudioEditor methodId={methodId} csrfToken={session.csrf_token} resume={query} />
+      <MethodStudioEditor
+        actorId={session.user.actor_id}
+        methodId={methodId}
+        csrfToken={session.csrf_token}
+        resume={query}
+      />
     </>
   )
 }

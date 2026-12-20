@@ -1,0 +1,187 @@
+'use client'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useTranslations } from 'next-intl'
+import { Button } from '@/components/ui/button'
+import { PortReview } from '@/components/knowbots/tool-program-review'
+import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
+import type { TrialReceipt, TrialTarget } from '@/lib/program-editor/trials'
+import { type Adoption, type CandidateState } from './api'
+import { useEditor, RequestFailure } from './host'
+import { currentTool } from './tool-contract'
+
+type Pin = Extract<TrialTarget, { draft_id: string }>
+type Intent = Omit<Adoption, 'operation_id'>
+const input = 'mt-1 block w-full rounded-md border bg-background p-2 text-sm'
+export function AdoptionReview({
+  detail,
+  pin,
+  trial,
+  submit,
+}: {
+  detail: MethodDraftDetail
+  pin: Pin
+  trial: TrialReceipt
+  submit: (request: Intent) => void
+}) {
+  const t = useTranslations('toolCandidate')
+  const { readCandidate, user } = useEditor()
+  const previous = currentTool(detail)
+  const query = useQuery({
+    queryKey: ['draft-candidate', user.actorId, pin.draft_id, pin.revision, pin.stamp],
+    queryFn: () => readCandidate(pin),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  const [instructions, describe] = useState(previous?.instructions ?? '')
+  const [stop, limit] = useState(previous?.stop_conditions.join('\n') ?? '')
+  if (query.isError)
+    return <RequestFailure error={query.error} retry={() => void query.refetch()} />
+  const candidate = query.data
+  if (!candidate) return <p role="status">{t('loading')}</p>
+  const { suggested, source, contract_digest } = candidate
+  if (
+    !suggested ||
+    source.digest !== pin.digest ||
+    source.program_contract.entrypoint.kind !== trial.entry
+  )
+    return <p role="alert">{t('incompatible')}</p>
+  const entry = source.program_contract.entrypoint.path
+  const stop_conditions = stop
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return (
+    <section
+      aria-label={t('review')}
+      className="min-w-0 space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]"
+    >
+      <h4 className="font-semibold">
+        {t('review')} · {source.name} · {entry}
+      </h4>
+      <p>{t('direct')}</p>
+      <PortReview fields={suggested} current={previous} />
+      <details>
+        <summary className="cursor-pointer">{t('proof')}</summary>
+        <p>
+          {t('trial')} · {trial.trial_id}
+        </p>
+        <p>
+          {t('program', { revision: pin.revision })} · {pin.digest}
+        </p>
+        <p>
+          {t('contract')} · {contract_digest}
+        </p>
+        <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
+          {JSON.stringify({ entry: source.program_contract.entrypoint, ...suggested }, null, 2)}
+        </pre>
+      </details>
+      <label className="block">
+        {t('instructions')}
+        <textarea
+          rows={2}
+          className={input}
+          maxLength={20000}
+          value={instructions}
+          onChange={(e) => describe(e.target.value)}
+        />
+      </label>
+      <label className="block">
+        {t('stop')}
+        <textarea
+          rows={2}
+          className={input}
+          maxLength={20000}
+          value={stop}
+          onChange={(e) => limit(e.target.value)}
+        />
+      </label>
+      <p>{t('confirm', { revision: detail.revision })}</p>
+      <Button
+        type="button"
+        className="min-h-11"
+        disabled={!instructions.trim() || !stop_conditions.length || stop_conditions.length > 30}
+        onClick={() =>
+          submit({
+            draft_id: pin.draft_id,
+            revision: detail.revision,
+            candidate_revision: pin.revision,
+            stamp: pin.stamp,
+            digest: pin.digest,
+            trial_id: trial.trial_id,
+            binding: {
+              ...suggested,
+              entry,
+              contract_digest,
+              ai_role: 'not_required',
+              instructions: instructions.trim(),
+              stop_conditions,
+            },
+          })
+        }
+      >
+        {t('adopt')}
+      </Button>
+    </section>
+  )
+}
+
+export function RegisteredReview({
+  detail,
+  row,
+  finish,
+}: {
+  detail: MethodDraftDetail
+  row: CandidateState
+  finish: (intent: Adoption, action: 'bind' | 'release') => void
+}) {
+  const t = useTranslations('toolCandidate')
+  const { intent, registered } = row
+  if (!intent || !registered) return <p role="alert">{t('unavailable')}</p>
+  const { binding } = intent
+  return (
+    <section
+      aria-label={t('registered')}
+      className="min-w-0 space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]"
+    >
+      <h4 className="font-semibold">{t('registered')}</h4>
+      <p>
+        {registered.name} · v{registered.version} · {binding.entry}
+      </p>
+      <p>{registered.digest}</p>
+      <p>
+        {t('trial')} · {intent.trial_id}
+      </p>
+      <p>{t('recheck', { before: intent.revision, after: detail.revision })}</p>
+      <PortReview fields={binding} current={currentTool(detail)} />
+      <p>{binding.instructions}</p>
+      <ul>
+        {binding.stop_conditions.map((condition, i) => (
+          <li key={i}>{condition}</li>
+        ))}
+      </ul>
+      <details>
+        <summary className="cursor-pointer">{t('proof')}</summary>
+        <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
+          {JSON.stringify(intent, null, 2)}
+        </pre>
+      </details>
+      <p>{t('direct')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" className="min-h-11" onClick={() => finish(intent, 'bind')}>
+          {t('bind')}
+        </Button>
+        <Button
+          type="button"
+          className="min-h-11"
+          variant="outline"
+          onClick={() => finish(intent, 'release')}
+        >
+          {t('release')}
+        </Button>
+      </div>
+    </section>
+  )
+}

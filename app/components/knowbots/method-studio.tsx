@@ -1,6 +1,7 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import dynamic from 'next/dynamic'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -49,6 +50,7 @@ import { SelectionPanel } from './selection-panel'
 import { DraftMethodDirectory } from './method-directory'
 import { useWhen } from './shared'
 
+const Workshop = dynamic(() => import('@/components/program-editor/workshop'))
 const ARCHETYPES: readonly ArchetypeId[] = ['S1', 'S2', 'S3', 'S4']
 const V0_KINDS = [
   'schema_and_range',
@@ -219,7 +221,11 @@ export function MethodStudioHome({
         {remove.isError && (
           <p role="alert" className="text-destructive text-sm">
             {t(
-              errorCode(remove.error) === 'workdraft_revision' ? 'deleteChanged' : 'deleteFailed',
+              errorCode(remove.error) === 'workdraft_revision'
+                ? 'deleteChanged'
+                : errorCode(remove.error) === 'tool_candidate_open'
+                  ? 'deleteCandidate'
+                  : 'deleteFailed',
               {
                 name: remove.variables.title,
               },
@@ -324,11 +330,13 @@ export type StudioResume = {
 }
 
 export function MethodStudioEditor({
+  actorId,
   resume = {},
   methodId,
   csrfToken,
 }: {
   methodId: string
+  actorId: string
   resume?: StudioResume
   csrfToken: string
 }) {
@@ -365,6 +373,7 @@ export function MethodStudioEditor({
 
   return (
     <StudioForm
+      actorId={actorId}
       key={`${loaded.data.method_id}:${formGeneration}`}
       detail={loaded.data}
       resume={resume}
@@ -460,6 +469,7 @@ function ValidationChecksField({
 }
 
 function StudioForm({
+  actorId,
   resume,
   detail,
   domains,
@@ -474,6 +484,7 @@ function StudioForm({
   onNavigate,
 }: {
   detail: MethodDraftDetail
+  actorId: string
   resume: StudioResume
   domains: { domain_id: string; label: string }[]
   csrfToken: string
@@ -489,6 +500,8 @@ function StudioForm({
   const t = useTranslations('studio')
   const client = useQueryClient()
   const raw = detail.draft_contract as RawObj
+  const [editingProgram, editProgram] = useState(false)
+  const tc = useTranslations('toolCandidate')
   const variantMeta = (detail.variant ?? raw.variant ?? null) as FormalMethodVariantBinding | null
   const [title, setTitle] = useState<string>(String(raw.title ?? ''))
   const [purpose, setPurpose] = useState<string>(String(raw.purpose ?? ''))
@@ -892,6 +905,47 @@ function StudioForm({
     validation.receipt.definition_digest === detail.definition_digest &&
     receiptCoversCallers(validation.receipt, callers)
 
+  if (editingProgram)
+    return (
+      <Workshop
+        methodId={detail.method_id}
+        actorId={actorId}
+        csrfToken={csrfToken}
+        close={(current, message) => {
+          setNotice(message ?? null)
+          setError(null)
+          editProgram(false)
+          if (current) onUpdated(current)
+          void client.invalidateQueries({ queryKey: ['method-drafts'] })
+        }}
+      />
+    )
+
+  const localChanges =
+    invalidChecks.length > 0 ||
+    hashKey([
+      title.trim(),
+      purpose.trim(),
+      appliesText.trim(),
+      excludesText.trim(),
+      deliverables,
+      rules,
+      procedure,
+      callers,
+      selectedSource,
+    ]) !==
+      hashKey([
+        raw.title ?? '',
+        raw.purpose ?? '',
+        (raw.applies_when ?? []).join('\n'),
+        (raw.excludes ?? []).join('\n'),
+        raw.expected_deliverables ?? [],
+        raw.validation_rules ?? [],
+        raw.procedure ?? null,
+        detail.allowed_callers ?? ['host'],
+        detail.source ?? null,
+      ])
+
   return (
     <div className="space-y-6 pb-24">
       {detail.feedback.length > 0 && (
@@ -1221,6 +1275,19 @@ function StudioForm({
             ))}
           {raw.method_kind === 'tool' ? (
             <div className="space-y-4">
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  className="min-h-11"
+                  disabled={localChanges || saveContract.isPending}
+                  onClick={() => editProgram(true)}
+                >
+                  {tc('start')}
+                </Button>
+                <p className="text-muted-foreground text-sm">
+                  {tc(localChanges ? 'saveFirst' : 'intro')}
+                </p>
+              </div>
               <ToolResourcePicker
                 resource={resource}
                 raw={raw}

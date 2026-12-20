@@ -1,0 +1,26 @@
+{
+  "provider": "knowbench-web-frontend",
+  "files": {
+    "components/program-editor/shared/draft-diff.tsx": "e4278303102ab8cb8e6cda03fac3cbe52eefc2e7cd4682451517c1a5d7690755",
+    "components/program-editor/shared/pending-submission.ts": "962b8145e18de6af2523040c48376dfeb82ef73d1b9cc2c8b3bc583cce922c3c",
+    "components/program-editor/shared/program-assistance.tsx": "d1464b856d29acc141482a9731e791c0c49da8f4c653d688bf80632b6b26426b",
+    "components/program-editor/shared/program-editor.tsx": "04fc490934265f675fa0b92400fc3b205a07acd0e228bf8bc5c023ff9aa8443e",
+    "components/program-editor/shared/program-inspection.tsx": "a6a123e93bce63b8944f8f401d969b69475264484d7a7eeb9d4eff09459b745b",
+    "components/program-editor/shared/program-launch.tsx": "44334383bae1bcfdf728bbab2cb10f212373a1c89108969f75d0eb0da0d09a03",
+    "components/program-editor/shared/program-trial-fields.tsx": "1129ded1a8228598bf9758f1a2575c3aa3a7e116ad7a9c63c92706dd9e53bb5a",
+    "components/program-editor/shared/program-trial-receipt.tsx": "25f9ab25be9746286d298af43e42e4774188408369aafafcfc9c38ccdc841f96",
+    "components/program-editor/shared/program-trials.tsx": "4cb08816130e67b1a3f5b441d49ee141bf0a46bea45021b899c34fc9bcac1e70",
+    "components/program-editor/shared/turn-receipt.tsx": "bac96f41eb6a9f506dc852e5c6032c1992ee441401eadcdb91fc65f7ef970811",
+    "components/program-editor/shared/use-program-draft.ts": "e31370906804d789946eb72e08d846693e45753e0335e68a5ea3f99c6e62fbaa",
+    "lib/program-editor/assistance.ts": "bbc02a31c2dec62259327b0ecf5dcbc7ab346a63f28adf292e3f3aa5c8840361",
+    "lib/program-editor/bounded-turn.ts": "6c71c67656a287f033f0423dc5d37021997cbef8192fc13faf4825c05c9fd81c",
+    "lib/program-editor/drafts.ts": "1299f4cd4f1fe837c8f24ee39d8189cc6da3271e377d7a568545975c2603d752",
+    "lib/program-editor/inspection.ts": "0150b18893d016c5fdb1bb08c1ab0434e615b05fb333a00be0c3eddaab97b3ef",
+    "lib/program-editor/launch.ts": "8adebb12bddfec6d6abf1cad2cc52e3bc173d9313ca39058fb1d295bcc02e7da",
+    "lib/program-editor/sources.ts": "f0fe1356c95d6f8f002577e5216359ec04bdcf4bb3ef8954ca4b740b7c4fd507",
+    "lib/program-editor/trials.ts": "5fdaafab51e49db05df4abce7c7cea7e4f6435397b8cdcde6e3d056d23bad31e",
+    "contracts/provider-locks/program-environment.json": "f61d698a5dc25828bd9f7588986b13526cbd6d1fa01ea0953207553376d5b7bb",
+    "components/program-editor/shared/zh-CN.json": "1248cd59b258e11a786b531fd367d42ba70be682b81fdcbf93d6b76c07a6e0a4",
+    "components/program-editor/shared/en.json": "d36b38caacaa169cdeb54f40bf79614f803426ef7b3b43c68bafa1e55a287f41"
+  }
+}

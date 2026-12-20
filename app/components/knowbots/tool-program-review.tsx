@@ -68,36 +68,7 @@ export function ToolProgramReview({
           {t('dependencies')} · {program.dependencies.join(', ')}
         </p>
       )}
-      {fields && (
-        <div className="grid min-w-0 gap-3 md:grid-cols-2">
-          {(['inputs', 'outputs'] as const).map((group) => (
-            <div key={group} className="min-w-0">
-              <h5 className="font-medium">{t(group)}</h5>
-              {!applied && current?.[group] && (
-                <p className="text-muted-foreground break-all">
-                  {t('current', { names: Object.keys(current[group]).join(', ') || t('empty') })}
-                </p>
-              )}
-              {Object.keys(fields[group]).length === 0 && <p>{t('empty')}</p>}
-              <ul className="divide-y">
-                {Object.entries(fields[group]).map(([name, slot]) => (
-                  <li key={name} className="py-2">
-                    <p className="break-all">
-                      <strong>{name}</strong> · {t(slot.required ? 'required' : 'optional')}
-                    </p>
-                    {slot.description !== name && <p>{slot.description}</p>}
-                    <p>
-                      {[slot.schema.type, slot.schema.format, slot.schema.unit]
-                        .filter((item) => typeof item === 'string')
-                        .join(' · ')}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
+      {fields && <PortReview fields={fields} current={current} applied={applied} />}
       <details>
         <summary className="cursor-pointer">{t('details')}</summary>
         <p className="break-all">
@@ -127,5 +98,47 @@ export function ToolProgramReview({
         </>
       )}
     </section>
+  )
+}
+
+export function PortReview({
+  fields,
+  current,
+  applied = false,
+}: {
+  fields: Suggested
+  current: Current | null
+  applied?: boolean
+}) {
+  const t = useTranslations('studio.programReview')
+  return (
+    <div className="grid min-w-0 gap-3 md:grid-cols-2">
+      {(['inputs', 'outputs'] as const).map((group) => (
+        <div key={group} className="min-w-0">
+          <h5 className="font-medium">{t(group)}</h5>
+          {!applied && current?.[group] && (
+            <p className="text-muted-foreground break-all">
+              {t('current', { names: Object.keys(current[group]).join(', ') || t('empty') })}
+            </p>
+          )}
+          {Object.keys(fields[group]).length === 0 && <p>{t('empty')}</p>}
+          <ul className="divide-y">
+            {Object.entries(fields[group]).map(([name, slot]) => (
+              <li key={name} className="py-2">
+                <p className="break-all">
+                  <strong>{name}</strong> · {t(slot.required ? 'required' : 'optional')}
+                </p>
+                {slot.description !== name && <p>{slot.description}</p>}
+                <p>
+                  {[slot.schema.type, slot.schema.format, slot.schema.unit]
+                    .filter((item) => typeof item === 'string')
+                    .join(' · ')}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }

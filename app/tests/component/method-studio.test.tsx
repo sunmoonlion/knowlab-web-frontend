@@ -118,7 +118,7 @@ describe('Method Studio & Author Method Directory', () => {
       projection: { ...sampleDetail.projection, unconfirmed_paths: [], ready_to_freeze: true },
     })
 
-    renderWith(<MethodStudioEditor methodId={REQUEST} csrfToken={CSRF} />)
+    renderWith(<MethodStudioEditor actorId={REQUEST} methodId={REQUEST} csrfToken={CSRF} />)
     expect(await screen.findByText(/statement_rows\(财务报表行\)/)).toBeVisible()
     expect(screen.getByText(/reconciliation_report\(核验回执\)/)).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: zh.studio.confirmAllProvenance }))
@@ -178,7 +178,7 @@ describe('Method Studio & Author Method Directory', () => {
       if (String(url).endsWith('/workdraft/incubations')) return Response.json({ incubations: [] })
       return Response.json({ items: [] })
     })
-    renderWith(<MethodStudioEditor methodId={REQUEST} csrfToken={CSRF} />)
+    renderWith(<MethodStudioEditor actorId={REQUEST} methodId={REQUEST} csrfToken={CSRF} />)
     expect(await screen.findByText(/receipt\(core.check.receipt\)/)).toBeVisible()
     expect(screen.getByText(/缺少交付来源的承诺.*summary/)).toBeVisible()
     fireEvent.click(screen.getByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
@@ -334,7 +334,9 @@ describe('Method Studio & Author Method Directory', () => {
       const patch = vi
         .spyOn(draftApi, 'patchMethodDraft')
         .mockResolvedValue({ ...detail, revision: 2, source })
-      renderWith(<MethodStudioEditor methodId={REQUEST} resume={{}} csrfToken={CSRF} />)
+      renderWith(
+        <MethodStudioEditor actorId={REQUEST} methodId={REQUEST} resume={{}} csrfToken={CSRF} />,
+      )
       fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
       const option = await screen.findByRole('option', { name: /orders.example.test/ })
       expect(option).toHaveTextContent('签收查询说明')
@@ -465,7 +467,9 @@ describe('Method Studio & Author Method Directory', () => {
     const save = vi
       .spyOn(draftApi, 'patchMethodDraft')
       .mockResolvedValue({ ...detail, source, revision: 2 })
-    renderWith(<MethodStudioEditor methodId={REQUEST} resume={{}} csrfToken={CSRF} />)
+    renderWith(
+      <MethodStudioEditor actorId={REQUEST} methodId={REQUEST} resume={{}} csrfToken={CSRF} />,
+    )
     fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
     await screen.findByRole('option', { name: /相隔天数/ })
     fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
@@ -682,7 +686,14 @@ describe('Method Studio & Author Method Directory', () => {
     })
     const pushSpy = vi.spyOn(router, 'push')
 
-    renderWith(<MethodStudioEditor methodId={REQUEST} resume={{ version: '2' }} csrfToken={CSRF} />)
+    renderWith(
+      <MethodStudioEditor
+        actorId={REQUEST}
+        methodId={REQUEST}
+        resume={{ version: '2' }}
+        csrfToken={CSRF}
+      />,
+    )
     expect(await screen.findByText(/rows\(财务报表行\)\[受管资料溯源\]/)).toBeVisible()
 
     // Step 2: Edit SlotSourcePolicy on pure tool input slot `rows`
@@ -867,7 +878,7 @@ describe('Method Studio & Author Method Directory', () => {
       )
       .mockResolvedValueOnce({ ...m02Detail, revision: 4 })
 
-    renderWith(<MethodStudioEditor methodId={REQUEST} csrfToken={CSRF} />)
+    renderWith(<MethodStudioEditor actorId={REQUEST} methodId={REQUEST} csrfToken={CSRF} />)
     fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
     expect(await screen.findByText(zh.studio.sharedSupplyTitle)).toBeVisible()
     expect(resources).not.toHaveBeenCalled()
