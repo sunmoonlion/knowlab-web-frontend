@@ -265,6 +265,11 @@ export function candidateClient(scope: Scope, id: string) {
         stop: { attempt_id: row.attempt_id },
       })
     },
+    explanationPermission(key: string, body: assistance.PermissionCommand, csrf: string) {
+      checkSession(csrf)
+      checkId(key)
+      return run(assistance.permissionReply(id, body), { action: 'explanation', body })
+    },
     reviewAssistance(key: string, body: assistance.AssistanceRequest, csrf: string) {
       checkSession(csrf)
       checkId(key)
