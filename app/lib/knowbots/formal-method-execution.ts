@@ -88,7 +88,8 @@ function checked(
             (p) =>
               p.case_id === c.case_id &&
               p.repetition === c.repetition &&
-              (p.caller ?? 'host') !== (c.caller ?? 'host'),
+              ((p.caller ?? 'host') !== (c.caller ?? 'host') ||
+                (p.program_trace && !same(p.program_trace, c.program_trace))),
           ),
         )))
   )
@@ -118,7 +119,12 @@ export async function startFormalExecution(
           (expected) =>
             expected.case_id === c.case_id &&
             c.repetition <= expected.repetitions &&
-            (expected.caller ?? 'host') === (c.caller ?? 'host'),
+            (expected.caller ?? 'host') === (c.caller ?? 'host') &&
+            (!c.program_trace ||
+              (c.program_trace.executor === 'codex') === !!expected.input.program_excerpt) &&
+            (!expected.input.program_excerpt ||
+              c.status !== 'passed' ||
+              c.program_trace?.executor === 'codex'),
         ),
     )
   )

@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl'
 import { useEffect, useRef, useState } from 'react'
 import { TrialModelSettings, TrialModelReceipt } from './trial-model-settings'
 import { PartialTrialResult } from './partial-trial-result'
+import { ApprovalSubject } from './approval-subject'
 import { Button } from '@/components/ui/button'
 import {
   formalExecutionSpecSchema,
@@ -41,6 +42,9 @@ type CaseEditor = {
   case_id: string
   caller: 'host' | 'model'
   model_prompt: string
+  reference: string
+  excerpt: string
+  approvedExcerpt: boolean
   values: string
   assertions: string
   covers: string[]
@@ -52,6 +56,9 @@ type CaseEditor = {
 const blank = (n: number, caller: CaseEditor['caller'] = 'host'): CaseEditor => ({
   caller,
   model_prompt: '',
+  reference: '',
+  excerpt: '',
+  approvedExcerpt: false,
   case_id: `case_${n}`,
   values: '{}',
   assertions: '[]',
@@ -88,6 +95,7 @@ export function FormalMethodExecution({
   const t = useTranslations('formalExecution')
   const cache = useQueryClient()
   const procedure = draft?.definition.procedure
+  const extraction = procedure?.kind === 'direct' ? procedure.program_extraction : undefined
   const orchestration = procedure?.kind === 'orchestration'
   const instruction =
     procedure?.kind === 'direct' &&
@@ -119,7 +127,11 @@ export function FormalMethodExecution({
         ) &&
           draft.allowed_callers.length === 1 &&
           draft.allowed_callers[0] === 'host')) &&
-      draft.definition.procedure.max_model_turns === 0)
+      (extraction
+        ? draft.source?.kind === 'registered_script' &&
+          draft.definition.procedure.max_model_turns === 1 &&
+          draft.definition.procedure.ai_role === 'executor'
+        : draft.definition.procedure.max_model_turns === 0))
   const [command, setCommand] = useState<ValidationCommand | null>(resume ?? null)
   const [reviewed, setReviewed] = useState<{
     scope: string
@@ -154,7 +166,8 @@ export function FormalMethodExecution({
     enabled: !!supported && !command,
     retry: false,
   })
-  const needsReview = orchestration || instruction || cases.some((c) => c.caller === 'model')
+  const needsReview =
+    orchestration || instruction || !!extraction || cases.some((c) => c.caller === 'model')
   const scope = JSON.stringify([
     requestId,
     methodId,
@@ -229,6 +242,13 @@ export function FormalMethodExecution({
   const start = async () => {
     if (!supported || !validBudget || disabled || busy || sending.current) return
     try {
+      if (
+        extraction &&
+        cases.some((c) => !c.reference.trim() || !c.excerpt.trim() || !c.approvedExcerpt)
+      ) {
+        setError('receipt_approval')
+        return
+      }
       const execution = formalExecutionSpecSchema.parse({
         suite: {
           ...suite,
@@ -238,13 +258,21 @@ export function FormalMethodExecution({
             ...(c.caller === 'model' ? { caller: 'model' } : {}),
             input: {
               values: parseTrialJson(c.values),
+              ...(extraction
+                ? { program_excerpt: { reference: c.reference, text: c.excerpt } }
+                : {}),
               ...(c.caller === 'model' ? { model_prompt: c.model_prompt } : {}),
             },
             repetitions: c.repetitions,
             minimum_passes: c.minimum_passes,
             expected: {
               outcome: c.outcome,
-              rejection_code: c.outcome === 'rejected' ? c.rejection_code : null,
+              rejection_code:
+                c.outcome === 'rejected'
+                  ? extraction
+                    ? 'approval_denied'
+                    : c.rejection_code
+                  : null,
               assertions: c.outcome === 'succeeded' ? parseTrialJson(c.assertions) : [],
             },
           })),
@@ -253,10 +281,19 @@ export function FormalMethodExecution({
         budget: { limit: budget, currency: 'CNY' },
         timeout_seconds: timeout,
         max_wait_seconds: wait,
-        ...(cases.some((c) => c.caller === 'model')
+        ...(extraction || cases.some((c) => c.caller === 'model')
           ? { model_probe: { max_turns: 1, max_method_calls: 1 } }
           : {}),
       })
+      if (
+        extraction &&
+        execution.suite.cases.some((c) =>
+          Object.keys(c.input.values).some((key) => Object.hasOwn(extraction.anchors, key)),
+        )
+      ) {
+        setError('duplicate_value')
+        return
+      }
       if (!draft || !suiteCoversCallers(execution.suite, draft.allowed_callers)) {
         setError('caller_coverage')
         return
@@ -313,6 +350,9 @@ export function FormalMethodExecution({
           case_id: c.case_id,
           caller: c.caller ?? 'host',
           model_prompt: c.input.model_prompt ?? '',
+          reference: c.input.program_excerpt?.reference ?? '',
+          excerpt: c.input.program_excerpt?.text ?? '',
+          approvedExcerpt: false,
           covers: c.covers_promises ?? [],
           values: JSON.stringify(c.input.values, null, 2),
           assertions: JSON.stringify(c.expected.assertions, null, 2),
@@ -372,6 +412,46 @@ export function FormalMethodExecution({
                   ))}
                 </select>
               </label>
+              {extraction && (
+                <fieldset className="min-w-0 space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]">
+                  <legend>{t('extraction')}</legend>
+                  <p>{t('excerptHint')}</p>
+                  {Object.entries(extraction.anchors).map(([name, anchor]) => (
+                    <p key={name}>{t('fromLabel', { name, anchor })}</p>
+                  ))}
+                  <label className="block">
+                    {t('reference')}
+                    <input
+                      className={input}
+                      value={c.reference}
+                      maxLength={160}
+                      onChange={(e) =>
+                        update(i, { reference: e.target.value, approvedExcerpt: false })
+                      }
+                    />
+                  </label>
+                  <label className="block">
+                    {t('excerpt')}
+                    <textarea
+                      className={input}
+                      rows={5}
+                      maxLength={16000}
+                      value={c.excerpt}
+                      onChange={(e) =>
+                        update(i, { excerpt: e.target.value, approvedExcerpt: false })
+                      }
+                    />
+                  </label>
+                  <label className="flex min-h-11 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={c.approvedExcerpt}
+                      onChange={(e) => update(i, { approvedExcerpt: e.target.checked })}
+                    />
+                    {t('allowExcerpt')}
+                  </label>
+                </fieldset>
+              )}
               {c.caller === 'model' ? (
                 <label className="block">
                   {t('modelPrompt')}
@@ -459,13 +539,16 @@ export function FormalMethodExecution({
                   {t('rejection')}
                   <select
                     className={input}
-                    value={c.rejection_code}
+                    value={extraction ? 'approval_denied' : c.rejection_code}
                     onChange={(e) =>
                       update(i, { rejection_code: e.target.value as CaseEditor['rejection_code'] })
                     }
                   >
                     {(['authorization_denied', 'approval_denied', 'input_invalid'] as const)
-                      .filter((code) => c.caller !== 'model' || code === 'approval_denied')
+                      .filter(
+                        (code) =>
+                          (!extraction && c.caller !== 'model') || code === 'approval_denied',
+                      )
                       .map((code) => (
                         <option key={code} value={code}>
                           {t(code)}
@@ -652,6 +735,14 @@ export function FormalMethodExecution({
               <p role="status">
                 {t(`status.${result.status}`)} · {t('spent', { value: result.spent })}
               </p>
+              {result.program_charges && (
+                <p>
+                  {t('charges', {
+                    program: result.program_charges.program,
+                    model: result.program_charges.model,
+                  })}
+                </p>
+              )}
               <p>{t('suiteVersion', { version: result.suite.version })}</p>
               {result.cases.map((c) => (
                 <div key={`${c.case_id}:${c.repetition}`} className="rounded border p-2 text-sm">
@@ -669,7 +760,34 @@ export function FormalMethodExecution({
                       onReceived={() => void run.refetch()}
                     />
                   )}
-                  {c.caller === 'model' ? (
+                  {c.program_trace && (
+                    <div className="space-y-1 [overflow-wrap:anywhere]">
+                      <strong>
+                        {t(c.program_trace.executor === 'codex' ? 'extraction' : 'directProgram')}
+                      </strong>
+                      {c.program_trace.locked.length > 0 && (
+                        <p>{t('locked', { names: c.program_trace.locked.join(', ') })}</p>
+                      )}
+                      {Object.entries(c.program_trace.lines).map(([name, line]) => (
+                        <p key={name}>{t('citation', { name, line })}</p>
+                      ))}
+                      <details>
+                        <summary className="min-h-11">{t('programProof')}</summary>
+                        <p>
+                          {t('argumentsDigest')} · {c.program_trace.arguments_digest}
+                        </p>
+                        {c.program_trace.excerpt_digest && (
+                          <p>
+                            {t('excerptDigest')} · {c.program_trace.excerpt_digest}
+                          </p>
+                        )}
+                        <p>
+                          {t('toolCall')} · {c.call_id}
+                        </p>
+                      </details>
+                    </div>
+                  )}
+                  {c.caller === 'model' || c.program_trace?.executor === 'codex' ? (
                     c.model_trace ? (
                       <details>
                         <summary>{t('modelTrace')}</summary>
@@ -710,9 +828,7 @@ export function FormalMethodExecution({
                     {t('approvalExpires', { time: new Date(action.expires_at).toLocaleString() })}
                   </p>
                   <p>{t('onceOnly')}</p>
-                  <pre className="bg-muted rounded p-2 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-                    {JSON.stringify(action.subject, null, 2)}
-                  </pre>
+                  <ApprovalSubject subject={action.subject} />
                   <div className="flex flex-wrap gap-2">
                     {action.decisions.map((decision) => (
                       <Button
@@ -747,19 +863,23 @@ export function FormalMethodExecution({
       ) : null}
       {error || run.isError ? (
         <p role="alert">
-          {error === 'trial_models_changed'
-            ? t('changed')
-            : error === 'caller_coverage'
-              ? t('callerCoverage')
-              : error === 'method_template_examples'
-                ? t('templateExample')
-                : error === 'promise_coverage'
-                  ? t('missingPromiseCase')
-                  : error === 'unsafe_integer'
-                    ? t('unsafeInteger')
-                    : error === 'suite_invalid'
-                      ? t('invalid')
-                      : t('failed', { code: error ?? problem(run.error) })}
+          {error === 'receipt_approval'
+            ? t('receiptApproval')
+            : error === 'duplicate_value'
+              ? t('duplicateValue')
+              : error === 'trial_models_changed'
+                ? t('changed')
+                : error === 'caller_coverage'
+                  ? t('callerCoverage')
+                  : error === 'method_template_examples'
+                    ? t('templateExample')
+                    : error === 'promise_coverage'
+                      ? t('missingPromiseCase')
+                      : error === 'unsafe_integer'
+                        ? t('unsafeInteger')
+                        : error === 'suite_invalid'
+                          ? t('invalid')
+                          : t('failed', { code: error ?? problem(run.error) })}
         </p>
       ) : null}
     </section>

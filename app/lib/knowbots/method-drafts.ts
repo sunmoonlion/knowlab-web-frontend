@@ -8,6 +8,7 @@ import {
   formalVersionSchema,
   type FormalMethodVariantBinding,
   type FormalSupplyRecipe,
+  type ToolProgram,
 } from '@/contracts/formal-methods'
 import { requestJson } from '@/lib/common/api-client'
 import { parseFormalReply } from './formal-methods'
@@ -200,6 +201,7 @@ export async function patchMethodDraft(
     confirm_paths?: string[]
     installation?: [string, number]
     program_contract_digest?: string
+    program_access?: NonNullable<ToolProgram['program_access']>
     allowed_callers?: ('host' | 'model')[]
   },
   csrfToken: string,

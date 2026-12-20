@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import type { FormalDefinition, FormalSource } from '@/contracts/formal-methods'
 import { toolProgram, toolResources } from '@/lib/knowbots/formal-methods'
 import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
+import { ProgramExecutor, validExtraction } from './program-executor'
 import { matchesProgram, ToolProgramReview } from './tool-program-review'
 
 type Direct = Extract<FormalDefinition['procedure'], { kind: 'direct' }>
@@ -62,9 +63,11 @@ export function useToolResource(
   const program =
     selectedProgram && selectedAvailable && interfaceQuery.isSuccess ? interfaceQuery.data : null
   const programReady =
-    !!program &&
+    !!program?.program_access &&
     matchesProgram(procedure, program) &&
-    (!appliedContract || appliedContract === program.contract_digest)
+    (appliedContract
+      ? appliedContract === hashKey([program.contract_digest, program.program_access])
+      : hashKey([detail.draft_contract.access_ceiling]) === hashKey([[program.program_access]]))
 
   return {
     sourcesQuery,
@@ -81,7 +84,11 @@ export function useToolResource(
       selectedAvailable &&
       sourcesQuery.isSuccess &&
       !sourcesQuery.isFetching &&
-      (!selectedProgram || (programReady && !interfaceQuery.isFetching)),
+      (!selectedProgram ||
+        (programReady &&
+          !!procedure?.inputs &&
+          validExtraction(procedure.inputs, procedure.program_extraction) &&
+          !interfaceQuery.isFetching)),
   }
 }
 
@@ -166,7 +173,6 @@ export function ToolResourcePicker({
               const reuse = procedure?.implementation?.kind !== 'registered_script'
               const scope = picked.browser ?? picked.local
               setProcedure({
-                ...(procedure ?? {}),
                 kind: 'direct',
                 instructions:
                   procedure?.instructions || raw.purpose?.trim() || raw.title || picked.entry,
@@ -247,7 +253,8 @@ export function ToolResourcePicker({
           current={procedure}
           applied={programReady}
           onApply={(fields) => {
-            setAppliedContract(program.contract_digest)
+            if (!program.program_access) return
+            setAppliedContract(hashKey([program.contract_digest, program.program_access]))
             setProcedure({
               kind: 'direct',
               instructions: procedure?.instructions || raw.purpose?.trim() || program.purpose,
@@ -262,10 +269,24 @@ export function ToolResourcePicker({
                 version: String(program.version),
                 digest: program.digest,
                 entry: program.entry,
-                requirement_ids: [],
+                requirement_ids: [program.program_access.requirement_id],
               },
             })
           }}
+        />
+      )}
+      {selectedProgram && programReady && procedure?.kind === 'direct' && procedure.inputs && (
+        <ProgramExecutor
+          inputs={procedure.inputs}
+          plan={procedure.program_extraction}
+          onChange={(plan) =>
+            setProcedure({
+              ...(procedure as Direct),
+              program_extraction: plan,
+              ai_role: plan ? 'executor' : 'not_required',
+              max_model_turns: plan ? 1 : 0,
+            })
+          }
         />
       )}
       {lookup && selectedSource && (

@@ -432,6 +432,25 @@ it.each([
   },
 )
 
+it('surfaces the program version, source values and destination before approval', async () => {
+  Object.assign(value.actions[0].subject, {
+    connection: '多仓履约',
+    registered_source: { kind: 'registered_script', version: '3', entry: 'check.py' },
+    data_transfer: {
+      destination: 'https://sandbox.example.test',
+      argument_fields: ['as_of', 'tables'],
+      purpose: '核对签收',
+    },
+    arguments: { as_of: '2026-12-20', tables: { rows: ['S1'] } },
+  })
+  page(true)
+  await screen.findByText(t.businessApproval)
+  expect(screen.getByText(/多仓履约 · 第 3 版 · check.py/)).toBeVisible()
+  expect(screen.getByText('2026-12-20')).toBeVisible()
+  expect(screen.getByText(/发送到隔离环境 https/)).toBeVisible()
+  expect(screen.getByText(t.allInputs)).toBeVisible()
+})
+
 it('offers only the original choices and rejects foreign or native requests', async () => {
   value.actions[0].decisions = ['decline']
   page(true)
@@ -618,6 +637,74 @@ it('loads the frozen inputs and assertions before editing the next suite version
     JSON.stringify(suite.cases[0].expected.assertions, null, 2),
   )
   expect(posts).toHaveLength(0)
+})
+
+it('uses the host caller for a program and reviews the exact excerpt before extraction', async () => {
+  const ref = {
+    kind: 'registered_script',
+    source: METHOD,
+    version: '1',
+    entry: 'days.py',
+    digest: DIGEST,
+  }
+  const definition = formalDraftSchema.parse({
+    ...draft,
+    source: { ...ref, asset_id: null, asset_revision: null, license_basis: 'owner' },
+    definition: {
+      ...draft.definition,
+      procedure: {
+        ...draft.definition.procedure,
+        implementation: { ...ref, requirement_ids: [] },
+        inputs: {
+          end_date: {
+            description: 'End date',
+            schema: { type: 'string', format: 'date' },
+            required: true,
+            meaning: {},
+            on_missing: 'fail',
+          },
+        },
+        ai_role: 'executor',
+        max_model_turns: 1,
+        program_extraction: { anchors: { end_date: '截止日' } },
+      },
+    },
+  })
+  page(false, ['host'], definition)
+  await fill()
+  expect(screen.queryByText(t.modelProbe)).toBeNull()
+  expect(screen.getByLabelText(t.caller)).toHaveValue('host')
+  fireEvent.change(screen.getByLabelText(t.reference), { target: { value: '签收回执' } })
+  const excerpt = screen.getByLabelText(t.excerpt)
+  fireEvent.change(excerpt, { target: { value: '截止日：2026-12-02' } })
+  const consent = screen.getByRole('checkbox', { name: t.allowExcerpt })
+  fireEvent.click(consent)
+  fireEvent.change(excerpt, { target: { value: '截止日：2026-12-04' } })
+  expect(consent).not.toBeChecked()
+  fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+  expect(await screen.findByText(t.receiptApproval)).toBeVisible()
+  expect(posts).toHaveLength(0)
+  fireEvent.click(consent)
+  fireEvent.change(screen.getByLabelText(t.values), {
+    target: { value: '{"end_date":"2026-12-04"}' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+  expect(await screen.findByText(t.duplicateValue)).toBeVisible()
+  fireEvent.change(screen.getByLabelText(t.values), { target: { value: '{}' } })
+  fireEvent.click(screen.getByRole('button', { name: t.reviewTrial }))
+  await screen.findByText(t.trialModels)
+  fireEvent.click(await screen.findByRole('button', { name: t.start }))
+  await screen.findByText('Approve fixture check')
+  const execution = posts[0].body.execution as {
+    model_probe: unknown
+    suite: { cases: { caller?: string; input: unknown }[] }
+  }
+  expect(execution.model_probe).toEqual({ max_turns: 1, max_method_calls: 1 })
+  expect(execution.suite.cases[0].caller).toBeUndefined()
+  expect(execution.suite.cases[0].input).toEqual({
+    values: {},
+    program_excerpt: { reference: '签收回执', text: '截止日：2026-12-04' },
+  })
 })
 
 it('submits model prompts and fixed probe limits separately from expectations', async () => {

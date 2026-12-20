@@ -58,6 +58,20 @@ const intent = {
     instructions: '核对订单',
     stop_conditions: ['缺少仓库'],
     contract_digest: digest,
+    program_access: {
+      requirement_id: 'program-execute',
+      capability_ref: 'isolated-script',
+      version: '1',
+      operations: ['execute'],
+      resources: [],
+      required_when: 'always',
+      on_unavailable: 'pause',
+      data_transfer: {
+        destination: 'https://sandbox.example.test',
+        argument_fields: ['order'],
+        purpose: '分货',
+      },
+    },
     ai_role: 'not_required',
   },
 }

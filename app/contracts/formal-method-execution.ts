@@ -69,6 +69,22 @@ export const formalExecutionCaseSchema = z
         values: z
           .record(z.string(), z.json())
           .refine((v) => Object.keys(v).length <= 100 && boundedExecutionJson(v)),
+        program_excerpt: z
+          .strictObject({
+            reference: z
+              .string()
+              .min(1)
+              .max(160)
+              .regex(/^[^\p{Cc}]+$/u)
+              .regex(/\S/),
+            text: z
+              .string()
+              .min(1)
+              .max(16000)
+              .regex(/\S/)
+              .refine((v) => !v.includes('\0')),
+          })
+          .optional(),
         model_prompt: z.string().min(1).max(4000).nullable().optional(),
       })
       .strict(),
@@ -89,11 +105,12 @@ export const formalExecutionCaseSchema = z
   })
   .strict()
   .refine((v) => v.minimum_passes <= v.repetitions)
+  .refine((v) => !v.input.program_excerpt || v.caller !== 'model')
   .refine((v) => (v.caller === 'model') === (v.input.model_prompt != null))
   .refine((v) => v.input.model_prompt == null || /\S/.test(v.input.model_prompt))
   .refine(
     (v) =>
-      v.caller !== 'model' ||
+      (v.caller !== 'model' && !v.input.program_excerpt) ||
       v.expected.outcome !== 'rejected' ||
       v.expected.rejection_code === 'approval_denied',
   )
@@ -136,7 +153,11 @@ export const formalExecutionSpecSchema = z
       .optional(),
   })
   .strict()
-  .refine((v) => v.suite.cases.some((c) => c.caller === 'model') === (v.model_probe != null))
+  .refine(
+    (v) =>
+      v.suite.cases.some((c) => c.caller === 'model' || c.input.program_excerpt) ===
+      (v.model_probe != null),
+  )
 const duty = z.enum(['executor', 'reviewer'])
 const name = z.string().min(1).max(512)
 const cost = z
@@ -377,6 +398,23 @@ export const formalExecutionResultSchema = z
             verified_steps: partialReport.optional(),
             case_id: caseId,
             caller: z.enum(['host', 'model']).optional(),
+            program_trace: z
+              .strictObject({
+                executor: z.enum(['runtime', 'codex']),
+                arguments_digest: digest,
+                locked: z.array(z.string()).max(100),
+                excerpt_digest: digest.optional(),
+                lines: z.record(z.string(), z.int().min(1).max(16000)),
+              })
+              .refine((v) => {
+                const keys = Object.keys(v.lines)
+                return (
+                  (v.executor === 'codex') === !!keys.length &&
+                  !!keys.length === !!v.excerpt_digest &&
+                  new Set([...v.locked, ...keys]).size === v.locked.length + keys.length
+                )
+              })
+              .optional(),
             model_trace: z
               .object({
                 thread_id: z.string().min(1).max(200),
@@ -408,15 +446,22 @@ export const formalExecutionResultSchema = z
             detail: z.string().max(2000),
           })
           .strict()
-          .refine((v) => (v.caller ?? 'host') !== 'host' || v.model_trace == null)
+          .refine((v) => !v.program_trace || v.caller !== 'model')
           .refine(
             (v) =>
-              v.caller !== 'model' ||
+              v.caller === 'model' ||
+              v.program_trace?.executor === 'codex' ||
+              v.model_trace == null,
+          )
+          .refine(
+            (v) =>
+              (v.caller !== 'model' && v.program_trace?.executor !== 'codex') ||
               v.status !== 'passed' ||
               !!(v.model_trace && v.task_id && v.attempt_id && v.call_id),
           ),
       )
       .max(50),
+    program_charges: z.strictObject({ program: cost.unwrap(), model: cost.unwrap() }).optional(),
     spent: z.string().regex(/^[0-9]+(?:\.[0-9]+)?$/),
     currency: z.literal('CNY'),
     actions: z.array(formalExecutionActionSchema).max(50),

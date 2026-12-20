@@ -3,6 +3,11 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
+import {
+  ProgramAccess,
+  ProgramExecutor,
+  validExtraction,
+} from '@/components/knowbots/program-executor'
 import { PortReview } from '@/components/knowbots/tool-program-review'
 import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
 import type { TrialReceipt, TrialTarget } from '@/lib/program-editor/trials'
@@ -35,13 +40,15 @@ export function AdoptionReview({
     gcTime: 0,
     refetchOnWindowFocus: false,
   })
+  const [plan, setPlan] = useState(previous?.program_extraction)
   const [instructions, describe] = useState(previous?.instructions ?? '')
   const [stop, limit] = useState(previous?.stop_conditions.join('\n') ?? '')
   if (query.isError)
     return <RequestFailure error={query.error} retry={() => void query.refetch()} />
   const candidate = query.data
   if (!candidate) return <p role="status">{t('loading')}</p>
-  const { suggested, source, contract_digest } = candidate
+  const { suggested, source, contract_digest, program_access } = candidate
+  if (!program_access) return <ProgramAccess access={null} />
   if (
     !suggested ||
     source.digest !== pin.digest ||
@@ -61,7 +68,8 @@ export function AdoptionReview({
       <h4 className="font-semibold">
         {t('review')} · {source.name} · {entry}
       </h4>
-      <p>{t('direct')}</p>
+      <ProgramAccess access={program_access} />
+      <ProgramExecutor inputs={suggested.inputs} plan={plan} onChange={setPlan} />
       <PortReview fields={suggested} current={previous} />
       <details>
         <summary className="cursor-pointer">{t('proof')}</summary>
@@ -102,7 +110,12 @@ export function AdoptionReview({
       <Button
         type="button"
         className="min-h-11"
-        disabled={!instructions.trim() || !stop_conditions.length || stop_conditions.length > 30}
+        disabled={
+          !validExtraction(suggested.inputs, plan) ||
+          !instructions.trim() ||
+          !stop_conditions.length ||
+          stop_conditions.length > 30
+        }
         onClick={() =>
           submit({
             draft_id: pin.draft_id,
@@ -113,9 +126,11 @@ export function AdoptionReview({
             trial_id: trial.trial_id,
             binding: {
               ...suggested,
+              program_access,
               entry,
               contract_digest,
-              ai_role: 'not_required',
+              ai_role: plan ? 'executor' : 'not_required',
+              ...(plan ? { program_extraction: plan } : {}),
               instructions: instructions.trim(),
               stop_conditions,
             },
@@ -155,6 +170,7 @@ export function RegisteredReview({
         {t('trial')} · {intent.trial_id}
       </p>
       <p>{t('recheck', { before: intent.revision, after: detail.revision })}</p>
+      <ProgramAccess access={binding.program_access} />
       <PortReview fields={binding} current={currentTool(detail)} />
       <p>{binding.instructions}</p>
       <ul>
@@ -168,7 +184,7 @@ export function RegisteredReview({
           {JSON.stringify(intent, null, 2)}
         </pre>
       </details>
-      <p>{t('direct')}</p>
+      <ProgramExecutor inputs={binding.inputs} plan={binding.program_extraction} />
       <div className="flex flex-wrap gap-2">
         <Button type="button" className="min-h-11" onClick={() => finish(intent, 'bind')}>
           {t('bind')}

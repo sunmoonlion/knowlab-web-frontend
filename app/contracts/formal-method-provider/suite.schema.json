@@ -170,6 +170,17 @@
           "title": "Values",
           "type": "object"
         },
+        "program_excerpt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProgramExcerpt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "model_prompt": {
           "anyOf": [
             {
@@ -247,7 +258,33 @@
       "title": "FormalExecutionCase",
       "type": "object"
     },
-    "JsonValue": {}
+    "JsonValue": {},
+    "ProgramExcerpt": {
+      "additionalProperties": false,
+      "description": "A trial author's approved excerpt. Its reference grants no file or URL access.",
+      "properties": {
+        "reference": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Reference",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 16000,
+          "minLength": 1,
+          "pattern": "^[^\\x00]*$",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference",
+        "text"
+      ],
+      "title": "ProgramExcerpt",
+      "type": "object"
+    }
   },
   "additionalProperties": false,
   "properties": {

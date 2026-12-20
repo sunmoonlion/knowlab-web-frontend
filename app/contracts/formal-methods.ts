@@ -294,6 +294,28 @@ export const collaborationSchema = z
   .nullable()
   .optional()
 
+export const programExtractionSchema = z.strictObject({
+  anchors: z
+    .record(
+      name,
+      z
+        .string()
+        .min(1)
+        .max(100)
+        .regex(/^[^\p{Cc}:：=]+$/u)
+        .refine((v) => v.trim() === v),
+    )
+    .refine((anchors) => {
+      const labels = Object.values(anchors)
+      return (
+        labels.length > 0 &&
+        labels.length <= 100 &&
+        new Set(labels.map((label) => label.toLowerCase())).size === labels.length
+      )
+    }),
+})
+export type ProgramExtraction = z.infer<typeof programExtractionSchema>
+
 export const formalDefinitionSchema = z
   .object({
     contract: z.literal('knowlab/formal-method/v1'),
@@ -330,6 +352,7 @@ export const formalDefinitionSchema = z
           human_role: z.literal('not_required'),
           ai_role: z.enum(['executor', 'not_required']),
           max_model_turns: z.number().int().min(0).max(100),
+          program_extraction: programExtractionSchema.optional(),
         })
         .strict(),
       z
@@ -597,7 +620,15 @@ export const formalSourcesSchema = z
       ),
   )
 
+export const programAccessSchema = permission.extend({
+  requirement_id: z.literal('program-execute'),
+  capability_ref: z.literal('isolated-script'),
+  version: z.literal('1'),
+  operations: z.tuple([z.literal('execute')]),
+  resources: z.tuple([]),
+})
 export const toolProgramSchema = z.strictObject({
+  program_access: programAccessSchema.nullable(),
   source_id: z.uuid(),
   version: z.number().int().positive(),
   digest,

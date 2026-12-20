@@ -4,6 +4,7 @@ import { hashKey } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import type { ToolProgram } from '@/contracts/formal-methods'
+import { ProgramAccess } from './program-executor'
 
 type Suggested = NonNullable<ToolProgram['suggested']>
 type Current = Partial<Suggested> & {
@@ -13,6 +14,7 @@ type Current = Partial<Suggested> & {
     version?: string
     entry?: string
     digest?: string
+    requirement_ids?: string[]
   }
 }
 
@@ -29,6 +31,8 @@ export function matchesProgram(current: Current | null, program: ToolProgram) {
   return (
     !!program.suggested &&
     ref?.kind === 'registered_script' &&
+    ref.requirement_ids?.length === 1 &&
+    ref.requirement_ids[0] === program.program_access?.requirement_id &&
     ref.source === program.source_id &&
     ref.version === String(program.version) &&
     ref.digest === program.digest &&
@@ -59,7 +63,8 @@ export function ToolProgramReview({
       <h4 className="font-semibold">
         {program.name} · v{program.version}
       </h4>
-      <p>{program.purpose}</p>
+      <ProgramAccess access={program.program_access} />
+      {!program.program_access && <p>{program.purpose}</p>}
       <p className="break-all">
         {t(program.kind)} · {program.entry} · Python {program.python}
       </p>
@@ -87,7 +92,7 @@ export function ToolProgramReview({
       </details>
       {!fields ? (
         <p role="alert">{t('incompatible')}</p>
-      ) : applied ? (
+      ) : !program.program_access ? null : applied ? (
         <p role="status">{t('ready')}</p>
       ) : (
         <>

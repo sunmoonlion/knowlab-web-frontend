@@ -22,7 +22,11 @@ export function TrialExample({
   const p = definition.procedure
   const inputs =
     p.kind === 'direct'
-      ? p.inputs
+      ? Object.fromEntries(
+          Object.entries(p.inputs).filter(
+            ([key]) => !Object.hasOwn(p.program_extraction?.anchors ?? {}, key),
+          ),
+        )
       : Object.fromEntries(
           p.steps.flatMap((step) =>
             Object.values(step.inputs).flatMap(({ binding, slot }) =>

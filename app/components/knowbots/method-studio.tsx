@@ -44,6 +44,7 @@ import {
   type RebindVariantsResult,
 } from '@/lib/knowbots/method-drafts'
 import { FormalMethodExecution } from './formal-method-execution'
+import { DeliveryOutputs } from './delivery-outputs'
 import { useToolResource, ToolResourcePicker } from './tool-resource-picker'
 import { TrialPermissions } from './trial-permissions'
 import { SelectionPanel } from './selection-panel'
@@ -524,6 +525,7 @@ function StudioForm({
   const [graphJson, setGraphJson] = useState<string | null>(null)
   const [graphError, setGraphError] = useState(false)
   const [invalidChecks, setInvalidChecks] = useState<number[]>([])
+  const savedOutputs = raw.procedure?.kind === 'direct' ? raw.procedure.outputs : null
   const [gapStepId, setGapStepId] = useState('')
   const [gapTitle, setGapTitle] = useState('')
   const [gapKind, setGapKind] = useState<'tool' | 'expert'>('tool')
@@ -653,8 +655,11 @@ function StudioForm({
           : {
               revision: detail.revision,
               elements: change,
-              ...(program && programReady
-                ? { program_contract_digest: program.contract_digest }
+              ...(program?.program_access && programReady
+                ? {
+                    program_contract_digest: program.contract_digest,
+                    program_access: program.program_access,
+                  }
                 : {}),
               confirm_paths: paths.filter((path) => path === 'element:procedure'),
               ...(selectedSource?.asset_id && selectedSource.asset_revision
@@ -1209,6 +1214,7 @@ function StudioForm({
                   />
                 </label>
                 <ValidationChecksField
+                  key={r.outputs?.[0]}
                   rule={r}
                   onEdit={(checks) => {
                     setInvalidChecks((current) =>
@@ -1222,6 +1228,44 @@ function StudioForm({
                       )
                   }}
                 />
+                {savedOutputs && (
+                  <DeliveryOutputs
+                    outputs={savedOutputs}
+                    selected={r.outputs}
+                    domain={
+                      deliverables.find((item) => item.promise_id === r.promise_id)
+                        ?.expected_domain_id
+                    }
+                    disabled={invalidChecks.includes(idx)}
+                    onSelect={(outputs, primary) => {
+                      if (primary)
+                        setDeliverables((current) =>
+                          current.map((item) =>
+                            item.promise_id === r.promise_id
+                              ? {
+                                  ...item,
+                                  expected_domain_id: primary.meaning.domain_id,
+                                  expected_schema: primary.schema,
+                                }
+                              : item,
+                          ),
+                        )
+                      setRules((current) =>
+                        current.map((rule, i) => {
+                          if (i !== idx) return rule
+                          const checks = rule.v0_checks?.map((check: RawObj) =>
+                            primary &&
+                            check.kind === 'schema_and_range' &&
+                            check.pointer === '/' + rule.outputs[0]
+                              ? { ...check, pointer: '/' + outputs[0] }
+                              : check,
+                          )
+                          return { ...rule, outputs, v0_checks: checks }
+                        }),
+                      )
+                    }}
+                  />
+                )}
               </div>
             ))}
           </div>

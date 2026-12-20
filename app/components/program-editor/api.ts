@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { requestJson, ApiClientError } from '@/lib/common/api-client'
-import { toolProgramSchema } from '@/contracts/formal-methods'
+import {
+  toolProgramSchema,
+  programExtractionSchema,
+  programAccessSchema,
+} from '@/contracts/formal-methods'
 import { WorkbenchError } from './error'
 import {
   snapshot,
@@ -15,14 +19,18 @@ import * as assistance from '@/lib/program-editor/assistance'
 import * as trial from '@/lib/program-editor/trials'
 
 const digest = registeredProgram.shape.digest
-const binding = z.strictObject({
-  ...toolProgramSchema.shape.suggested.unwrap().shape,
-  entry: z.string().min(1),
-  contract_digest: digest,
-  ai_role: z.literal('not_required'),
-  instructions: z.string().trim().min(1),
-  stop_conditions: z.array(z.string().trim().min(1)).nonempty(),
-})
+const binding = z
+  .strictObject({
+    ...toolProgramSchema.shape.suggested.unwrap().shape,
+    entry: z.string().min(1),
+    contract_digest: digest,
+    program_access: programAccessSchema,
+    ai_role: z.enum(['not_required', 'executor']),
+    program_extraction: programExtractionSchema.optional(),
+    instructions: z.string().trim().min(1),
+    stop_conditions: z.array(z.string().trim().min(1)).nonempty(),
+  })
+  .refine((v) => (v.ai_role === 'executor') === !!v.program_extraction)
 const adoption = z.strictObject({
   draft_id: z.uuid(),
   revision: z.int().nonnegative(),
@@ -51,6 +59,7 @@ const envelope = z
     result: z.unknown(),
     suggested: toolProgramSchema.shape.suggested.optional(),
     contract_digest: digest.optional(),
+    program_access: programAccessSchema.nullable().optional(),
   })
   .refine(
     (row) =>
@@ -227,10 +236,16 @@ export function candidateClient(scope: Scope, id: string) {
         pin.revision !== draft.revision ||
         pin.stamp !== draft.stamp ||
         pin.origin ||
+        row.program_access === undefined ||
         !row.contract_digest
       )
         throw new WorkbenchError('wrong_program')
-      return { ...result, suggested: row.suggested, contract_digest: row.contract_digest }
+      return {
+        ...result,
+        program_access: row.program_access,
+        suggested: row.suggested,
+        contract_digest: row.contract_digest,
+      }
     },
     async reviewTrial(sample: trial.TrialSample, csrf: string) {
       checkSession(csrf)
