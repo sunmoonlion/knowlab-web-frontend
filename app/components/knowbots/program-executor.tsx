@@ -1,11 +1,8 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import {
-  programExtractionSchema,
-  type ProgramExtraction,
-  type ToolProgram,
-} from '@/contracts/formal-methods'
+import type { ProgramExtraction, ToolProgram } from '@/contracts/formal-methods'
+import { eligible, validExtraction } from './program-wiring'
 
 type Inputs = NonNullable<ToolProgram['suggested']>['inputs']
 
@@ -40,22 +37,6 @@ export function TransferPreview({
   )
 }
 
-function eligible(slot: Inputs[string]) {
-  return (
-    !!slot &&
-    (!slot.source_policy || slot.source_policy.mode === 'any') &&
-    ['string', 'integer', 'number', 'boolean'].includes(String(slot.schema.type))
-  )
-}
-
-export function validExtraction(inputs: Inputs, plan?: ProgramExtraction) {
-  return (
-    !plan ||
-    (programExtractionSchema.safeParse(plan).success &&
-      Object.keys(plan.anchors).every((key) => eligible(inputs[key])))
-  )
-}
-
 export function ProgramExecutor({
   inputs,
   plan,
@@ -67,7 +48,12 @@ export function ProgramExecutor({
 }) {
   const t = useTranslations('programExecutor')
   const names = Object.keys(inputs)
-  const locked = names.filter((key) => !Object.hasOwn(plan?.anchors ?? {}, key))
+  const locked = names.filter(
+    (key) => !eligible(inputs[key]) || !Object.hasOwn(plan?.anchors ?? {}, key),
+  )
+  const blocked = Object.keys(plan?.anchors ?? {}).filter(
+    (key) => !Object.hasOwn(inputs, key) || !eligible(inputs[key]),
+  )
   const canExtract = names.some((key) => eligible(inputs[key]))
   const change = (name: string, label: string | undefined) => {
     const anchors = { ...plan?.anchors }
@@ -132,7 +118,23 @@ export function ProgramExecutor({
           )
         })}
       {plan && locked.length > 0 && <p>{t('locked', { names: locked.join(', ') })}</p>}
-      {plan && !validExtraction(inputs, plan) && <p role="alert">{t('invalid')}</p>}
+      {blocked.map((name) => (
+        <div key={name} role="alert">
+          {t('blocked', { name })}
+          {onChange && (
+            <button
+              type="button"
+              className="min-h-11 px-2 underline"
+              onClick={() => change(name, undefined)}
+            >
+              {t('removeLabel', { name })}
+            </button>
+          )}
+        </div>
+      ))}
+      {plan && !blocked.length && !validExtraction(inputs, plan) && (
+        <p role="alert">{t('invalid')}</p>
+      )}
     </fieldset>
   )
 }

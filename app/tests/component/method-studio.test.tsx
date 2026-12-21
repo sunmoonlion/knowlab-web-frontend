@@ -588,7 +588,27 @@ describe('Method Studio & Author Method Directory', () => {
     async (revision) => {
       const { source, detail, program } = programFixture()
       const original = { ...source, version: '1', digest: 'sha256:' + 'b'.repeat(64) }
-      vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue({ ...detail, source: original })
+      const inputs = program.suggested!.inputs
+      const old = {
+        ...detail,
+        source: original,
+        draft_contract: {
+          ...detail.draft_contract,
+          access_ceiling: [program.program_access],
+          procedure: {
+            kind: 'direct',
+            ...program.suggested,
+            inputs: { ...inputs, start_date: { ...inputs.start_date, schema: { type: 'string' } } },
+            implementation: { ...original, requirement_ids: ['program-execute'] },
+            ai_role: 'executor',
+            max_model_turns: 1,
+            program_extraction: { anchors: { start_date: '起算', end_date: '截止日' } },
+            instructions: '复核',
+            stop_conditions: ['缺证'],
+          },
+        },
+      }
+      vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(old)
       const save = vi.spyOn(draftApi, 'patchMethodDraft')
       vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
         items: [source, original],
@@ -598,6 +618,10 @@ describe('Method Studio & Author Method Directory', () => {
         ...program,
         version: Number(pin.version),
         digest: pin.digest,
+        suggested:
+          pin.version === '1'
+            ? { ...program.suggested!, inputs: old.draft_contract.procedure.inputs }
+            : program.suggested,
       }))
       const resume = { program: REQUEST, bound: '1', candidate: '2', draft_revision: revision }
       renderWith(
@@ -618,6 +642,25 @@ describe('Method Studio & Author Method Directory', () => {
         expect(screen.queryByRole('button', { name: t.leavePreview })).toBeNull()
       }
       expect(await screen.findByText(program.name + ' · v1')).toBeVisible()
+      expect(screen.getByLabelText(zh.programExecutor.choose)).toHaveValue('codex')
+      fireEvent.click(
+        screen.getByRole('button', { name: t.newerProgram.replace('{version}', '2') }),
+      )
+      const apply = await screen.findByRole('button', { name: t.programReview.apply })
+      expect(apply).toBeDisabled()
+      expect(
+        screen.getByText(t.programReview.keepLabels.replace('{names}', 'end_date')),
+      ).toBeVisible()
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: t.programReview.reviewLabels.replace('{names}', 'start_date'),
+        }),
+      )
+      fireEvent.click(apply)
+      expect(screen.getByLabelText(zh.programExecutor.choose)).toHaveValue('codex')
+      expect(screen.getByLabelText('end_date 在原文中的标签')).toHaveValue('截止日')
+      expect(screen.getByLabelText('从原文提取 start_date')).not.toBeChecked()
+      expect(screen.getByRole('button', { name: t.saveProcedure })).toBeEnabled()
       expect(save).not.toHaveBeenCalled()
     },
   )

@@ -1,45 +1,46 @@
 'use client'
 
+import { useState } from 'react'
 import { hashKey } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
-import type { ToolProgram } from '@/contracts/formal-methods'
+import type { ProgramExtraction, ToolProgram } from '@/contracts/formal-methods'
 import { ProgramAccess } from './program-executor'
 
-type Suggested = NonNullable<ToolProgram['suggested']>
-type Current = Partial<Suggested> & {
-  implementation?: {
-    kind?: string
-    source?: string
-    version?: string
-    entry?: string
-    digest?: string
-    requirement_ids?: string[]
+import { reviewExtraction, samePort, type Current, type Suggested } from './program-wiring'
+
+export function useExtractionReview(
+  current: Current | null,
+  fields: Suggested | null,
+  related: boolean,
+) {
+  const [confirmed, confirm] = useState('')
+  const review = fields && reviewExtraction(current, fields.inputs, related)
+  const stamp = review?.removed.length
+    ? hashKey([current?.program_extraction, fields?.inputs, review])
+    : ''
+  const required = !!stamp && confirmed !== stamp
+  const t = useTranslations('studio.programReview')
+  const kept = Object.keys(review?.plan.anchors ?? {})
+  return {
+    plan: review?.plan,
+    required,
+    notice: review && (
+      <div className="space-y-1 [overflow-wrap:anywhere]">
+        {!!kept.length && <p>{t('keepLabels', { names: kept.join(', ') })}</p>}
+        {!!stamp && (
+          <label className="flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={!required}
+              onChange={(e) => confirm(e.target.checked ? stamp : '')}
+            />
+            {t('reviewLabels', { names: review.removed.join(', ') })}
+          </label>
+        )}
+      </div>
+    ),
   }
-}
-
-function samePorts(current: Suggested['inputs'] | undefined, next: Suggested['inputs']) {
-  const shape = (ports: Suggested['inputs']) =>
-    Object.fromEntries(
-      Object.entries(ports).map(([name, spec]) => [name, [spec.required, spec.schema]]),
-    )
-  return current !== undefined && hashKey([shape(current)]) === hashKey([shape(next)])
-}
-
-export function matchesProgram(current: Current | null, program: ToolProgram) {
-  const ref = current?.implementation
-  return (
-    !!program.suggested &&
-    ref?.kind === 'registered_script' &&
-    ref.requirement_ids?.length === 1 &&
-    ref.requirement_ids[0] === program.program_access?.requirement_id &&
-    ref.source === program.source_id &&
-    ref.version === String(program.version) &&
-    ref.digest === program.digest &&
-    ref.entry === program.entry &&
-    samePorts(current?.inputs, program.suggested.inputs) &&
-    samePorts(current?.outputs, program.suggested.outputs)
-  )
 }
 
 export function ToolProgramReview({
@@ -51,10 +52,15 @@ export function ToolProgramReview({
   program: ToolProgram
   current: Current | null
   applied: boolean
-  onApply: (fields: Suggested) => void
+  onApply: (fields: Suggested, plan?: ProgramExtraction) => void
 }) {
   const t = useTranslations('studio.programReview')
   const fields = program.suggested
+  const extraction = useExtractionReview(
+    current,
+    fields,
+    current?.implementation?.source === program.source_id,
+  )
   return (
     <section
       className="min-w-0 space-y-3 rounded-lg border p-3 text-sm break-words"
@@ -97,7 +103,14 @@ export function ToolProgramReview({
       ) : (
         <>
           <p>{t('review')}</p>
-          <Button type="button" variant="outline" onClick={() => onApply(fields)}>
+          {extraction.notice}
+          <Button
+            type="button"
+            className="min-h-11"
+            variant="outline"
+            disabled={extraction.required}
+            onClick={() => onApply(fields, extraction.plan)}
+          >
             {t('apply')}
           </Button>
         </>
@@ -121,17 +134,36 @@ export function PortReview({
       {(['inputs', 'outputs'] as const).map((group) => (
         <div key={group} className="min-w-0">
           <h5 className="font-medium">{t(group)}</h5>
-          {!applied && current?.[group] && (
-            <p className="text-muted-foreground break-all">
-              {t('current', { names: Object.keys(current[group]).join(', ') || t('empty') })}
-            </p>
-          )}
+          {!applied &&
+            current?.[group] &&
+            Object.keys(current[group]).some((name) => !Object.hasOwn(fields[group], name)) && (
+              <p className="text-muted-foreground break-all">
+                {t('removed', {
+                  names: Object.keys(current[group])
+                    .filter((name) => !Object.hasOwn(fields[group], name))
+                    .join(', '),
+                })}
+              </p>
+            )}
           {Object.keys(fields[group]).length === 0 && <p>{t('empty')}</p>}
           <ul className="divide-y">
             {Object.entries(fields[group]).map(([name, slot]) => (
               <li key={name} className="py-2">
                 <p className="break-all">
                   <strong>{name}</strong> · {t(slot.required ? 'required' : 'optional')}
+                  {!applied && current?.[group] && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      {t(
+                        !Object.hasOwn(current[group], name)
+                          ? 'added'
+                          : samePort(current[group][name], slot)
+                            ? 'same'
+                            : 'changed',
+                      )}
+                    </>
+                  )}
                 </p>
                 {slot.description !== name && <p>{slot.description}</p>}
                 <p>

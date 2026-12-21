@@ -3,12 +3,9 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
-import {
-  ProgramAccess,
-  ProgramExecutor,
-  validExtraction,
-} from '@/components/knowbots/program-executor'
-import { PortReview } from '@/components/knowbots/tool-program-review'
+import { ProgramAccess, ProgramExecutor } from '@/components/knowbots/program-executor'
+import { validExtraction } from '@/components/knowbots/program-wiring'
+import { PortReview, useExtractionReview } from '@/components/knowbots/tool-program-review'
 import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
 import type { TrialReceipt, TrialTarget } from '@/lib/program-editor/trials'
 import { type Adoption, type CandidateState } from './api'
@@ -40,7 +37,9 @@ export function AdoptionReview({
     gcTime: 0,
     refetchOnWindowFocus: false,
   })
-  const [plan, setPlan] = useState(previous?.program_extraction)
+  const extraction = useExtractionReview(previous, query.data?.suggested ?? null, true)
+  const [choice, setChoice] = useState<{ plan: typeof extraction.plan }>()
+  const plan = choice ? choice.plan : extraction.plan
   const [instructions, describe] = useState(previous?.instructions ?? '')
   const [stop, limit] = useState(previous?.stop_conditions.join('\n') ?? '')
   if (query.isError)
@@ -69,7 +68,12 @@ export function AdoptionReview({
         {t('review')} · {source.name} · {entry}
       </h4>
       <ProgramAccess access={program_access} />
-      <ProgramExecutor inputs={suggested.inputs} plan={plan} onChange={setPlan} />
+      {extraction.notice}
+      <ProgramExecutor
+        inputs={suggested.inputs}
+        plan={plan}
+        onChange={(value) => setChoice({ plan: value })}
+      />
       <PortReview fields={suggested} current={previous} />
       <details>
         <summary className="cursor-pointer">{t('proof')}</summary>
@@ -111,6 +115,7 @@ export function AdoptionReview({
         type="button"
         className="min-h-11"
         disabled={
+          extraction.required ||
           !validExtraction(suggested.inputs, plan) ||
           !instructions.trim() ||
           !stop_conditions.length ||

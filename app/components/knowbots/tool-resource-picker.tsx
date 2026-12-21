@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button'
 import type { FormalDefinition, FormalSource } from '@/contracts/formal-methods'
 import { toolProgram, toolResources } from '@/lib/knowbots/formal-methods'
 import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
-import { ProgramExecutor, validExtraction } from './program-executor'
-import { matchesProgram, ToolProgramReview } from './tool-program-review'
+import { ProgramExecutor } from './program-executor'
+import { matchesProgram, validExtraction } from './program-wiring'
+import { ToolProgramReview } from './tool-program-review'
 
 type Direct = Extract<FormalDefinition['procedure'], { kind: 'direct' }>
 type DraftOutput = {
@@ -57,22 +58,28 @@ export function useToolResource(
     original.source === link.program &&
     original.version === link.bound &&
     String(detail.revision) === link.draft_revision
-  const preview =
-    matches && link.candidate && Number(link.candidate) > Number(original.version)
-      ? sourceList?.items.find(
+  const newer =
+    original?.kind === 'registered_script'
+      ? (sourceList?.items ?? []).filter(
           (s) =>
             s.kind === 'registered_script' &&
             s.source === original.source &&
-            s.version === link.candidate &&
+            Number(s.version) > Number(original.version) &&
             s.license_basis !== 'pending',
         )
-      : undefined
+      : []
+  const preview =
+    matches && link.candidate ? newer.find((s) => s.version === link.candidate) : undefined
   const expiredLink =
     !!link.program &&
     choice === undefined &&
     sourcesQuery.isSuccess &&
     (!matches || (!!link.candidate && !preview))
   const selectedSource = choice === undefined ? (preview ?? original ?? null) : choice
+  const stillBound =
+    original?.kind === 'registered_script' &&
+    procedure?.implementation?.source === original.source &&
+    procedure.implementation.version === original.version
   const selectedAvailable = isAvailable(sourceList?.items ?? [], selectedSource)
   const selectedProgram = selectedSource?.kind === 'registered_script' ? selectedSource : null
   const interfaceQuery = useQuery({
@@ -106,7 +113,16 @@ export function useToolResource(
     program,
     programReady,
     expiredLink,
-    preview: choice === undefined ? preview : undefined,
+    preview:
+      stillBound &&
+      selectedAvailable &&
+      newer.find((item) => hashKey([item]) === hashKey([selectedProgram])),
+    upgrade:
+      stillBound &&
+      selectedProgram?.source === original.source &&
+      selectedProgram.version === original.version
+        ? newer.sort((a, b) => Number(b.version) - Number(a.version))[0]
+        : undefined,
     original,
     canSave:
       selectedAvailable &&
@@ -179,6 +195,17 @@ export function ToolResourcePicker({
       </div>
       {sourcesQuery.isError && <p role="alert">{t('resourcesFailed')}</p>}
       {resource.expiredLink && <p role="alert">{t('programLinkChanged')}</p>}
+      {resource.upgrade && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          disabled={sourcesQuery.isFetching}
+          onClick={() => setSelectedSource(resource.upgrade)}
+        >
+          {t('newerProgram', { version: resource.upgrade.version })}
+        </Button>
+      )}
       {resource.preview && resource.original && (
         <div className="space-y-2 rounded border p-3 text-sm">
           <p role="status">
@@ -306,10 +333,11 @@ export function ToolResourcePicker({
       )}
       {selectedProgram && program && (
         <ToolProgramReview
+          key={hashKey([selectedProgram, program.contract_digest])}
           program={program}
           current={procedure}
           applied={programReady}
-          onApply={(fields) => {
+          onApply={(fields, plan) => {
             if (!program.program_access) return
             setSelectedSource(selectedProgram)
             setAppliedContract(hashKey([program.contract_digest, program.program_access]))
@@ -318,8 +346,9 @@ export function ToolResourcePicker({
               instructions: procedure?.instructions || raw.purpose?.trim() || program.purpose,
               stop_conditions: procedure?.stop_conditions ?? [t('programReview.invalidInput')],
               human_role: 'not_required',
-              ai_role: 'not_required',
-              max_model_turns: 0,
+              ai_role: plan ? 'executor' : 'not_required',
+              max_model_turns: plan ? 1 : 0,
+              ...(plan ? { program_extraction: plan } : {}),
               ...fields,
               implementation: {
                 kind: selectedProgram.kind,
