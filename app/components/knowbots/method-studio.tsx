@@ -46,6 +46,7 @@ import {
 import { FormalMethodExecution } from './formal-method-execution'
 import { DeliveryOutputs } from './delivery-outputs'
 import { useToolResource, ToolResourcePicker } from './tool-resource-picker'
+import { ProgramChecks } from './program-checks'
 import { TrialPermissions } from './trial-permissions'
 import { SelectionPanel } from './selection-panel'
 import { DraftMethodDirectory } from './method-directory'
@@ -542,7 +543,11 @@ function StudioForm({
     z.uuid().safeParse(resume.run).success
       ? { request_id: detail.request_id, revision: detail.revision, run_id: resume.run! }
       : null
-  const [runCmd, setRunCmd] = useState<ValidationCommand | null>(savedRun)
+  const [storedRun, setRunCmd] = useState<ValidationCommand | null>(savedRun)
+  const runCmd =
+    storedRun?.revision === detail.revision && storedRun.request_id === detail.request_id
+      ? storedRun
+      : null
   const [isTrialRun, setIsTrialRun] = useState(!!savedRun && resume.execution === '1')
   function rememberRun(cmd: ValidationCommand | null, trial: boolean) {
     const url = new URL(window.location.href)
@@ -564,7 +569,8 @@ function StudioForm({
     setIsTrialRun(trial)
     setRunCmd(cmd)
   }
-  const [validation, setValidation] = useState<FormalValidation | null>(null)
+  const [report, setValidation] = useState<FormalValidation | null>(null)
+  const validation = runCmd && report?.run_id === runCmd.run_id ? report : null
   const [executionActive, setExecutionActive] = useState(false)
   const [versionNo, setVersionNo] = useState(
     Number.isSafeInteger(Number(resume.version)) && Number(resume.version) > 0
@@ -684,6 +690,10 @@ function StudioForm({
         t(change === 'contract' ? 'savedNotice' : 'procedureSaved', { revision: saved.revision }),
       )
       if (change !== 'contract') setGraphJson(null)
+      if (saved.revision !== detail.revision && storedRun) {
+        rememberRun(null, false)
+        setExecutionActive(false)
+      }
       onUpdated(saved, true)
     },
     onError: (exc) => setError(errorCode(exc)),
@@ -911,6 +921,7 @@ function StudioForm({
     validation.receipt.run_id === runCmd.run_id &&
     validation.receipt.revision === detail.revision &&
     validation.receipt.method_id === detail.method_id &&
+    validation.receipt.workdraft_id === detail.workdraft_id &&
     validation.receipt.request_id === detail.request_id &&
     validation.receipt.definition_digest === detail.definition_digest &&
     receiptCoversCallers(validation.receipt, callers)
@@ -1848,6 +1859,14 @@ function StudioForm({
 
       {stepTab === 'trial' ? (
         <section className="space-y-4 rounded-xl border p-5">
+          {detail.source?.kind === 'registered_script' && (
+            <ProgramChecks
+              key={detail.workdraft_id + '/' + detail.revision}
+              actorId={actorId}
+              detail={detail}
+              currentRun={[runCmd?.run_id, validation?.status].join('/')}
+            />
+          )}
           {!anchorRequestId ? (
             <div className="space-y-2">
               <p className="text-muted-foreground text-sm">{t('anchorHint')}</p>
