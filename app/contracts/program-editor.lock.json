@@ -10,7 +10,7 @@
     "components/program-editor/shared/program-launch.tsx": "a194391f1e52c4a17106ae38d0ddc855655ada4df607dc0e503c5f97bf69846d",
     "components/program-editor/shared/program-samples.tsx": "45715a681064f83de9bf4ca2e7c78048e438ae20db71b2b2de2ce1c48d05a85f",
     "components/program-editor/shared/program-trial-fields.tsx": "1129ded1a8228598bf9758f1a2575c3aa3a7e116ad7a9c63c92706dd9e53bb5a",
-    "components/program-editor/shared/program-trial-receipt.tsx": "39af89cd13415a1ac7a8c183fb0a94a1c0d5bcccca6b2186b6fa77c72e8cc719",
+    "components/program-editor/shared/program-trial-receipt.tsx": "24ed39ee87da5c1ff536cdae003294b5b3695532953f66c324468628a7f7feb2",
     "components/program-editor/shared/program-trials.tsx": "e70e69a7f1f7ed6f6209008ec73afbf69ae9890fe44e08dfb2a690380e117b98",
     "components/program-editor/shared/stream-warnings.tsx": "38a3e7519786e73ed285758ee4899cff80fa22489a1716bdf7671111f75b80c8",
     "components/program-editor/shared/trial-originals.tsx": "a7620f2927ca20662a0e89745cc93c88f24f554dd6163b1f1280340c59f9b80a",
@@ -24,9 +24,9 @@
     "lib/program-editor/originals.ts": "795a86e19f58992b4bc48b94b8ab406ec4b651968942dc13df1c7234de47d675",
     "lib/program-editor/samples.ts": "b410218d8af1ec5a55ff032f7ea1c7842f669af2850a9163ff138e48c46f7b8f",
     "lib/program-editor/sources.ts": "5bd6e5748f8129daed9691472ff4fe3d4347fd14920f611e262416f77c29404f",
-    "lib/program-editor/trials.ts": "8bb31d0ef83e5a83049a7b95834fef78278bed7294ded18538e2efaf1db26b70",
+    "lib/program-editor/trials.ts": "a61935635fd75df6aaf22e6a9759ebed92feaf48445bb5a6e41d0090768e9166",
     "contracts/provider-locks/program-environment.json": "f61d698a5dc25828bd9f7588986b13526cbd6d1fa01ea0953207553376d5b7bb",
-    "components/program-editor/shared/zh-CN.json": "8e4bd7f88000dc1124b8a2efc8f1f98aedd9b08f67a6ae04c15290ec47515893",
-    "components/program-editor/shared/en.json": "8a99a0eb4212ecfa1ca60ee89a964a20215b4f74e5a171929d425fc05975eade"
+    "components/program-editor/shared/zh-CN.json": "32a8321025dc5b95ffa5c6cb36dea80ccd5cccfb89c19dfe292895a6ec50ab65",
+    "components/program-editor/shared/en.json": "23df7ff3db742829d9b7ba454fb1b74cd12d353245165a726e4202e3252f249b"
   }
 }

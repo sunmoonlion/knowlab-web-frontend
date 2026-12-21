@@ -318,6 +318,7 @@
     "observedPython": "Observed Python {version}",
     "environmentFingerprint": "Environment fingerprint",
     "unverifiedEnvironment": "Actual runtime unverified",
+    "waitingForCapacity": "The execution environment is busy. This job has not started. When a slot opens, the original request will be checked again for authorization and budget before it runs.",
     "inputUnconfirmed": "No verified input receipt is available.",
     "attempt": "Attempt ID",
     "execution": "Execution",

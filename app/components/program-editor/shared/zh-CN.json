@@ -318,6 +318,7 @@
     "observedPython": "实测 Python {version}",
     "environmentFingerprint": "环境指纹",
     "unverifiedEnvironment": "实际运行环境未核实",
+    "waitingForCapacity": "执行环境正忙，本次尚未启动。环境空闲后会重新核对授权和预算，再按原调用号执行。",
     "inputUnconfirmed": "暂无可核对的输入文件收件记录。",
     "attempt": "尝试号",
     "execution": "执行状态",
