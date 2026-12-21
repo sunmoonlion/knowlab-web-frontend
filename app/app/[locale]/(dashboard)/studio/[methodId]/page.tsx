@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { MethodStudioEditor, type StudioResume } from '@/components/knowbots/method-studio'
+import { FrozenRevision } from '@/components/knowbots/frozen-revision'
 import { requireBrowserSession } from '@/lib/server/auth-session'
 
 export const dynamic = 'force-dynamic'
@@ -32,12 +33,22 @@ export default async function StudioDetailPage({
   return (
     <>
       <h1 className="mb-4 text-2xl font-semibold tracking-tight">{t('editorTitle')}</h1>
-      <MethodStudioEditor
-        actorId={session.user.actor_id}
-        methodId={methodId}
-        csrfToken={session.csrf_token}
-        resume={query}
-      />
+      {query.frozen !== undefined ? (
+        <FrozenRevision
+          key={JSON.stringify([session.user.actor_id, methodId, query])}
+          actorId={session.user.actor_id}
+          methodId={methodId}
+          csrfToken={session.csrf_token}
+          link={{ ...query, frozen: query.frozen }}
+        />
+      ) : (
+        <MethodStudioEditor
+          actorId={session.user.actor_id}
+          methodId={methodId}
+          csrfToken={session.csrf_token}
+          resume={query}
+        />
+      )}
     </>
   )
 }

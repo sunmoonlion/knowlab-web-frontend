@@ -203,6 +203,12 @@ export function MethodDirectory({ requestId, revision, csrfToken, onPick }: Dire
                     </div>
                     {standalone && tab === 'owned' ? (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <Link
+                          className="inline-flex min-h-11 items-center underline"
+                          href={`/${locale}/studio/${m.reference.method_id}?frozen=${m.reference.version}`}
+                        >
+                          {t('reviewFrozen')}
+                        </Link>
                         {csrfToken ? (
                           <Button
                             type="button"

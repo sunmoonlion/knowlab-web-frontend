@@ -324,6 +324,7 @@ export function MethodStudioHome({
 }
 
 export type StudioResume = {
+  frozen?: string
   method?: string
   run?: string
   revision?: string

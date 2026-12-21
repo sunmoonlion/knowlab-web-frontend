@@ -458,6 +458,23 @@
     "unavailable": "暂时无法核实原请求。",
     "unknown": "提交结果待核实，请查询原请求。"
   },
+  "studioCopy": {
+    "title": "冻结版与工作稿",
+    "frozen": "冻结版 v{version}",
+    "program": "本版引用程序 v{version}",
+    "preview": "将在工具中比较程序 v{version}。保存前仍沿用原绑定。",
+    "current": "已有修订 {revision} 的工作稿。继续编辑会打开这份稿，保留已有改动。",
+    "different": "当前稿的程序绑定已变化。回到工作稿重新选择要比较的版本。",
+    "new": "可按这份冻结版新建工作稿。原版保持只读。新稿须重新核对权限、试跑和交付。",
+    "create": "从 v{version} 新建工作稿",
+    "continue": "继续现有工作稿",
+    "back": "返回工坊",
+    "loading": "正在核对冻结版本和工作稿…",
+    "invalid": "链接与原冻结版不符。请回到原方法核对。",
+    "unavailable": "暂时无法核对这份冻结版或当前稿。",
+    "unknown": "未能确认新稿，或工作稿已经变化。请先查回当前稿，避免重复建稿。",
+    "refresh": "查回当前稿"
+  },
   "programChecks": {
     "title": "程序验证清单",
     "pin": "程序 v{version} · 工作稿修订 {revision}",
@@ -790,6 +807,7 @@
     }
   },
   "methodDirectory": {
+    "reviewFrozen": "查看冻结版",
     "title": "方法目录",
     "owned": "我的正式方法",
     "shared": "获准引用的工具",

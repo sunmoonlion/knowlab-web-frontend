@@ -458,6 +458,23 @@
     "unavailable": "Unable to verify the original request.",
     "unknown": "The result is unknown. Check the original request before continuing."
   },
+  "studioCopy": {
+    "title": "Frozen version and working draft",
+    "frozen": "Frozen v{version}",
+    "program": "Program v{version} used by this version",
+    "preview": "Review program v{version} in the tool. The binding stays unchanged until you save.",
+    "current": "Your current draft is at revision {revision}. Continue there to keep your edits.",
+    "different": "The draft uses a different binding. Select a version to compare in the current draft.",
+    "new": "Start a draft from this read-only version. Review permissions and verify execution and delivery for the new draft.",
+    "create": "Start a draft from v{version}",
+    "continue": "Continue current draft",
+    "back": "Back to Studio",
+    "loading": "Checking the frozen version and working draft…",
+    "invalid": "This link does not match the frozen version. Check the original method.",
+    "unavailable": "The frozen version or working draft could not be verified.",
+    "unknown": "The new draft could not be confirmed or the working draft has changed. Check the current draft before continuing.",
+    "refresh": "Check current draft"
+  },
   "programChecks": {
     "title": "Program validation checklist",
     "pin": "Program v{version} · Draft revision {revision}",
@@ -790,6 +807,7 @@
     }
   },
   "methodDirectory": {
+    "reviewFrozen": "Review frozen version",
     "title": "Method directory",
     "owned": "My registered methods",
     "shared": "Shared tools",
