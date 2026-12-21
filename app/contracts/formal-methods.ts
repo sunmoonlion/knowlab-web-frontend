@@ -614,28 +614,36 @@ export const formalVersionSchema = z.object({
     .loose(),
   created_at: z.string(),
 })
+const resourceLabel = z.strictObject({
+  title: z.string().min(1).max(100),
+  purpose: z.string().max(280),
+  category: z.string().max(80),
+})
 export const formalSourcesSchema = z
   .strictObject({
     items: z.array(formalSourceSchema),
     labels: z.array(
-      z
-        .strictObject({
-          title: z.string().min(1).max(100),
-          purpose: z.string().max(280),
-          category: z.string().max(80),
-        })
-        .nullable(),
+      z.union([resourceLabel, resourceLabel.extend({ recommended: z.boolean() })]).nullable(),
     ),
   })
-  .refine(
-    (s) =>
-      s.items.length === s.labels.length &&
-      s.items.every(
-        (entry, i) =>
-          entry.kind !== 'registered_instruction' &&
-          (['mcp', 'registered_script'].includes(entry.kind) || !s.labels[i]),
-      ),
-  )
+  .refine(({ items, labels }) => {
+    const recommended = new Set<string>()
+    return (
+      items.length === labels.length &&
+      items.every((entry, i) => {
+        const label = labels[i]
+        if (entry.kind === 'registered_script') {
+          if (!label || !('recommended' in label)) return false
+          if (!label.recommended) return true
+          if (entry.license_basis === 'pending' || recommended.has(entry.source)) return false
+          recommended.add(entry.source)
+          return true
+        }
+        if (entry.kind === 'mcp') return !label || !('recommended' in label)
+        return entry.kind !== 'registered_instruction' && !label
+      })
+    )
+  })
 
 export const programAccessSchema = permission.extend({
   requirement_id: z.literal('program-execute'),

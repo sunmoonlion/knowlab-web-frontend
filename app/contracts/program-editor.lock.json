@@ -21,7 +21,7 @@
     "lib/program-editor/inspection.ts": "0150b18893d016c5fdb1bb08c1ab0434e615b05fb333a00be0c3eddaab97b3ef",
     "lib/program-editor/launch.ts": "8adebb12bddfec6d6abf1cad2cc52e3bc173d9313ca39058fb1d295bcc02e7da",
     "lib/program-editor/originals.ts": "795a86e19f58992b4bc48b94b8ab406ec4b651968942dc13df1c7234de47d675",
-    "lib/program-editor/sources.ts": "f0fe1356c95d6f8f002577e5216359ec04bdcf4bb3ef8954ca4b740b7c4fd507",
+    "lib/program-editor/sources.ts": "e3f1584d0ce03123cd6ef69a25031dc789d5c75137391db792996d070e60c6f8",
     "lib/program-editor/trials.ts": "3f956967c7e177f8bb5818ff357416d249a62d95b45fcb7c987a7f0c70de0233",
     "contracts/provider-locks/program-environment.json": "f61d698a5dc25828bd9f7588986b13526cbd6d1fa01ea0953207553376d5b7bb",
     "components/program-editor/shared/zh-CN.json": "8e11a325b8ce84696274a41edca1f9735ec671fdb3958f38a6e806e83d399307",

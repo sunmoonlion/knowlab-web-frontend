@@ -585,7 +585,9 @@ describe('Method Studio & Author Method Directory', () => {
       })
       const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
         items: [source],
-        labels: [{ title: program.name, purpose: program.purpose, category: '' }],
+        labels: [
+          { title: program.name, purpose: program.purpose, category: '', recommended: true },
+        ],
       })
       const read = vi.spyOn(formalApi, 'toolProgram').mockResolvedValue(program)
       const save = vi
@@ -595,7 +597,7 @@ describe('Method Studio & Author Method Directory', () => {
         <MethodStudioEditor actorId={REQUEST} methodId={REQUEST} resume={{}} csrfToken={CSRF} />,
       )
       fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
-      await screen.findByRole('option', { name: /相隔天数/ })
+      await screen.findByRole('option', { name: /当前推荐.*相隔天数/ })
       fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
         target: { value: JSON.stringify(source) },
       })

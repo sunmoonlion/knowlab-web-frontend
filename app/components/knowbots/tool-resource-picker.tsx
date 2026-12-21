@@ -229,6 +229,10 @@ export function ToolResourcePicker({
             >
               {[
                 s.license_basis === 'pending' && t('licensePending'),
+                sourceList?.labels[i] &&
+                  'recommended' in sourceList.labels[i] &&
+                  sourceList.labels[i].recommended &&
+                  t('recommendedVersion'),
                 sourceList?.labels[i]?.title,
                 s.entry,
                 s.source,
