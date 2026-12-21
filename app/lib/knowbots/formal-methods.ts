@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { scopedSamples, type LoadSamples } from '@/lib/program-editor/samples'
 import { directoryBrowseSchema, type Facet } from '@/lib/directory-facets'
 import {
   formalSourcesSchema,
@@ -162,6 +163,20 @@ export async function toolResources(methodId: string, revision: number) {
       `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/resources?revision=${revision}`,
     ),
   )
+}
+
+export function loadToolSamples(methodId: string, revision: number): LoadSamples {
+  return async (request) => {
+    const params = new URLSearchParams({ revision: String(revision), digest: request.digest })
+    if (request.older_baseline) params.set('older_baseline', request.older_baseline)
+    if (request.older_candidate) params.set('older_candidate', request.older_candidate)
+    return parseFormalReply(
+      scopedSamples(request),
+      await requestJson(
+        `/api/web/v1/method-drafts/${encodeURIComponent(methodId)}/resources/programs/${request.source_id}/${request.version}/samples?${params}`,
+      ),
+    )
+  }
 }
 
 export async function toolProgram(methodId: string, revision: number, source: FormalSource) {

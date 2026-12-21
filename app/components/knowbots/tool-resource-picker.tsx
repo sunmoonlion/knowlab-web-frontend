@@ -7,8 +7,10 @@ import { useState } from 'react'
 import { CrossAppLink } from '@/components/common/cross-app-link'
 import { Button } from '@/components/ui/button'
 import type { FormalDefinition, FormalSource } from '@/contracts/formal-methods'
-import { toolProgram, toolResources } from '@/lib/knowbots/formal-methods'
+import { loadToolSamples, toolProgram, toolResources } from '@/lib/knowbots/formal-methods'
 import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
+import { EditorMessages } from '@/components/program-editor/host'
+import { ProgramSamples } from '@/components/program-editor/shared/program-samples'
 import { ProgramExecutor } from './program-executor'
 import { matchesProgram, validExtraction } from './program-wiring'
 import { ToolProgramReview } from './tool-program-review'
@@ -113,6 +115,23 @@ export function useToolResource(
     program,
     programReady,
     expiredLink,
+    samples:
+      original?.kind === 'registered_script' &&
+      program &&
+      isAvailable(sourceList?.items ?? [], original) &&
+      program.source_id === original.source &&
+      String(program.version) !== original.version
+        ? {
+            scope: detail.workdraft_id + ':' + detail.revision,
+            from: {
+              source_id: original.source,
+              version: Number(original.version),
+              digest: original.digest,
+            },
+            to: program,
+            load: loadToolSamples(detail.method_id, detail.revision),
+          }
+        : null,
     preview:
       stillBound &&
       selectedAvailable &&
@@ -330,6 +349,11 @@ export function ToolResourcePicker({
       )}
       {selectedProgram && selectedAvailable && interfaceQuery.isError && (
         <p role="alert">{t('programReview.failed')}</p>
+      )}
+      {resource.samples && (
+        <EditorMessages>
+          <ProgramSamples {...resource.samples} />
+        </EditorMessages>
       )}
       {selectedProgram && program && (
         <ToolProgramReview

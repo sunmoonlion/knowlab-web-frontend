@@ -614,6 +614,15 @@ describe('Method Studio & Author Method Directory', () => {
         items: [source, original],
         labels: [null, null],
       })
+      const samples = vi.spyOn(formalApi, 'loadToolSamples').mockReturnValue(async (query) => ({
+        query,
+        baseline: null,
+        candidate: null,
+        same_inputs: null,
+        same_environment: null,
+        same_expectations: null,
+        same_outputs: null,
+      }))
       vi.spyOn(formalApi, 'toolProgram').mockImplementation(async (_id, _rev, pin) => ({
         ...program,
         version: Number(pin.version),
@@ -647,6 +656,8 @@ describe('Method Studio & Author Method Directory', () => {
         screen.getByRole('button', { name: t.newerProgram.replace('{version}', '2') }),
       )
       const apply = await screen.findByRole('button', { name: t.programReview.apply })
+      expect(samples).toHaveBeenCalledWith(old.method_id, old.revision)
+      expect(await screen.findByText(/需要两次已完成的试跑/)).toBeVisible()
       expect(apply).toBeDisabled()
       expect(
         screen.getByText(t.programReview.keepLabels.replace('{names}', 'end_date')),
