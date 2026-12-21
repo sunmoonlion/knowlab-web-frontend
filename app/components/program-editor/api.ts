@@ -217,10 +217,11 @@ export function candidateClient(scope: Scope, id: string) {
       origin: ProgramTarget | null,
       fields: ProgramFields,
       csrf: string,
+      compared: ProgramDraft['compared'],
     ) {
       checkSession(csrf)
       checkId(key)
-      if (origin) throw new WorkbenchError('wrong_program')
+      if (origin || compared) throw new WorkbenchError('wrong_program')
       return run(
         current.refine((r) => r.revision === revision + 1 && sameFields(r.fields, fields)),
         { action: 'save', body: { revision, origin, fields } },

@@ -12,6 +12,8 @@ import {
   type DraftAction,
   sameFields,
   sameTarget,
+  sameReview,
+  reviewed,
 } from '@/lib/program-editor/drafts'
 import { schema } from '@/lib/program-editor/inspection'
 import { versionLaunch } from '@/lib/program-editor/launch'
@@ -46,13 +48,14 @@ export function useProgramDraft(
   const [id] = useState(() => initial?.draft_id ?? preset?.id ?? crypto.randomUUID())
   const key = operationPrefix(user?.actorId) + id
   const [base, setBase] = useState(initial)
-  const [origin, setOrigin] = useState<ProgramTarget | null>(
-    () =>
-      initial?.origin ??
-      (source
+  const [origin] = useState<ProgramTarget | null>(() =>
+    initial
+      ? initial.origin
+      : source
         ? { source_id: source.source_id, version: source.version, digest: source.digest }
-        : null),
+        : null,
   )
+  const [compared, setCompared] = useState(initial?.compared ?? null)
   const [original] = useState(() => initial?.fields ?? preset?.fields ?? programFields(source))
   const [fields, edit] = useState(original)
   const [busy, setBusy] = useState<'save' | 'close' | null>(null)
@@ -62,9 +65,9 @@ export function useProgramDraft(
   )
   const running = useRef(false)
   const dirty = base
-    ? !sameFields(base.fields, fields) || !sameTarget(base.origin, origin)
-    : !sameFields(original, fields)
-  const moved = !!base && sameTarget(origin, base.origin) && !sameTarget(origin, base.latest)
+    ? !sameFields(base.fields, fields) || !sameReview(base.compared, compared)
+    : !!origin || !sameFields(original, fields)
+  const moved = !!base && !reviewed(base, compared)
   const oversized = new TextEncoder().encode(fields.content).length > 262144
   const locked = busy === 'close' || error === 'unknown'
   const applyInspection = useCallback((next: (prev: ProgramFields) => ProgramFields) => {
@@ -90,10 +93,12 @@ export function useProgramDraft(
       } else if (op) fail('unknown')
       else if (base?.revision === row.revision && base?.stamp === row.stamp) {
         setBase(row)
-        fail(sameTarget(row.origin, row.latest) ? 'unsaved' : null)
+        setCompared(row.compared)
+        fail(reviewed(row) ? 'unsaved' : null)
       } else if (
         row.revision === (base?.revision ?? 0) + 1 &&
         sameTarget(origin, row.origin) &&
+        sameReview(compared, row.compared) &&
         sameFields(row.fields, fields)
       ) {
         setBase(row)
@@ -111,7 +116,7 @@ export function useProgramDraft(
             : 'unsaved',
       )
     }
-  }, [base, close, fields, id, key, origin, saved, readDraft])
+  }, [base, close, compared, fields, id, key, origin, saved, readDraft])
   const flush = useCallback(
     async (intent: 'save' | 'leave' | DraftAction) => {
       if (intent === 'register' && !saved) return
@@ -124,12 +129,12 @@ export function useProgramDraft(
         if (pending.read()) return await resolve()
         let row = base
         if (!row || dirty) {
-          row = await writeDraft(id, row?.revision ?? 0, origin, fields, csrfToken)
+          row = await writeDraft(id, row?.revision ?? 0, origin, fields, csrfToken, compared)
           setBase(row)
         }
         if (intent === 'save') return row
         if (intent === 'leave') return close()
-        if (intent === 'register' && !sameTarget(row.origin, row.latest)) return
+        if (intent === 'register' && !reviewed(row)) return
         if (pending.read() === undefined) return fail('storage')
         const checked = row
         const result = await pending.submit((op) => decideDraft(checked, intent, op, csrfToken))
@@ -148,6 +153,7 @@ export function useProgramDraft(
     [
       base,
       close,
+      compared,
       csrfToken,
       writeDraft,
       decideDraft,
@@ -178,13 +184,13 @@ export function useProgramDraft(
   function reconcile(choice: 'mine' | 'remote') {
     if (!remote?.fields) return
     setBase(remote)
-    setOrigin(remote.origin)
+    setCompared(remote.compared)
     if (choice === 'remote') edit(remote.fields)
     conflict(null)
     fail(null)
   }
-  function rebase() {
-    if (moved && base?.latest) setOrigin(base.latest)
+  function confirmComparison() {
+    if (!busy && moved && base?.latest) setCompared(base.latest)
   }
   function applied(row: ProgramDraft, revision: number) {
     if (row.draft_id !== id || !row.fields || row.revision !== revision || dirty) {
@@ -192,7 +198,7 @@ export function useProgramDraft(
       return
     }
     setBase(row)
-    setOrigin(row.origin)
+    setCompared(row.compared)
     edit(row.fields)
     fail(null)
   }
@@ -208,7 +214,7 @@ export function useProgramDraft(
     moved,
     remote,
     reconcile,
-    rebase,
+    confirmComparison,
     error,
     locked,
     busy,

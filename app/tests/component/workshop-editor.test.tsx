@@ -214,11 +214,11 @@ it('refuses mismatched digests, operation IDs, identities and standalone registr
   await expect(resume(scope)).rejects.toThrow()
   await expect(resume(scope, crypto.randomUUID())).rejects.toThrow('wrong_program')
   const client = candidateClient(scope, id)
-  await expect(client.writeDraft(id, 0, null, presetFields(detail), 'expired')).rejects.toThrow(
-    'session_changed',
-  )
+  await expect(
+    client.writeDraft(id, 0, null, presetFields(detail), 'expired', null),
+  ).rejects.toThrow('session_changed')
   await expect(client.readDraft(REQUEST)).rejects.toThrow('wrong_program')
-  await expect(client.writeDraft(id, 0, saved, presetFields(detail), CSRF)).rejects.toThrow(
+  await expect(client.writeDraft(id, 0, saved, presetFields(detail), CSRF, null)).rejects.toThrow(
     'wrong_program',
   )
   expect(send).toHaveBeenCalledTimes(2)
