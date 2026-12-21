@@ -317,9 +317,17 @@ describe('Method Studio & Author Method Directory', () => {
     expect(fetcher.mock.calls.every(([url]) => String(url).endsWith('/cross-app/links'))).toBe(true)
   })
 
-  it.each(['cloud_browser', 'local_browser', 'local_desktop'] as const)(
+  it.each(['cloud_browser', 'file_manifest', 'local_browser', 'local_desktop'] as const)(
     'references %s without a connection and stops on changed conditions',
-    async (location) => {
+    async (mode) => {
+      const location = mode === 'file_manifest' ? 'cloud_browser' : mode
+      const listing = {
+        kind: 'file_manifest',
+        path: '/export',
+        version_label: '文件版本',
+        bytes_label: '字节数',
+        sha256_label: 'SHA-256',
+      } as const
       const fields = {
         action: 'read_once',
         input_label: '编号',
@@ -340,7 +348,20 @@ describe('Method Studio & Author Method Directory', () => {
         asset_id: null,
         asset_revision: null,
         ...(location === 'cloud_browser'
-          ? { browser: { ...fields, location, result_path: '/detail', parameter: 'id' } }
+          ? {
+              browser: {
+                ...fields,
+                location,
+                result_path: '/detail',
+                parameter: 'id',
+                ...(mode === 'file_manifest'
+                  ? {
+                      format: listing,
+                      result_label: '发货明细',
+                    }
+                  : {}),
+              },
+            }
           : {
               local: {
                 ...fields,
@@ -401,6 +422,7 @@ describe('Method Studio & Author Method Directory', () => {
       )
       fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
       const option = await screen.findByRole('option', { name: /orders.example.test/ })
+      expect(screen.queryByText(zh.studio.licensePendingHint)).toBeNull()
       expect(option).toHaveTextContent('签收查询说明')
       expect((option as HTMLOptionElement).value).not.toContain('只作展示')
       fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
@@ -415,6 +437,7 @@ describe('Method Studio & Author Method Directory', () => {
               : zh.studio.localApp,
       })
       expect(scope).toHaveTextContent('received')
+      if (mode === 'file_manifest') expect(scope).toHaveTextContent('核对同站 /export')
       expect(scope).toHaveTextContent(
         location === 'cloud_browser'
           ? '/detail'
@@ -436,13 +459,34 @@ describe('Method Studio & Author Method Directory', () => {
       choices.mockResolvedValue({
         items: [
           'browser' in source
-            ? { ...source, browser: { ...source.browser, result_path: '/changed' } }
+            ? {
+                ...source,
+                browser: {
+                  ...source.browser,
+                  ...(mode === 'file_manifest'
+                    ? {
+                        format: {
+                          ...listing,
+                          path: '/changed',
+                        },
+                      }
+                    : { result_path: '/changed' }),
+                },
+              }
             : { ...source, local: { ...source.local, policy_digest: 'b'.repeat(64) } },
         ],
         labels: [null],
       })
       fireEvent.click(refresh)
       expect(await screen.findByText(/lookup v2/)).toBeVisible()
+      expect(save).toBeDisabled()
+      choices.mockResolvedValue({
+        items: [{ ...source, license_basis: 'pending' }],
+        labels: [null],
+      })
+      fireEvent.click(refresh)
+      expect(await screen.findByText(zh.studio.licensePendingHint)).toBeVisible()
+      expect(screen.getByRole('option', { name: /来源许可待核/ })).toBeDisabled()
       expect(save).toBeDisabled()
       expect(patch).not.toHaveBeenCalled()
     },

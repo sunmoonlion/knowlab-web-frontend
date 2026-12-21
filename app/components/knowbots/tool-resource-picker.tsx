@@ -228,6 +228,7 @@ export function ToolResourcePicker({
               disabled={s.license_basis === 'pending'}
             >
               {[
+                s.license_basis === 'pending' && t('licensePending'),
                 sourceList?.labels[i]?.title,
                 s.entry,
                 s.source,
@@ -241,6 +242,11 @@ export function ToolResourcePicker({
           ))}
         </select>
       </label>
+      {sourceList?.items.some((item) => item.license_basis === 'pending') && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('licensePendingHint')}
+        </p>
+      )}
       {selectedProgram && selectedAvailable && interfaceQuery.isFetching && (
         <p role="status">{t('programReview.loading')}</p>
       )}
@@ -314,9 +320,25 @@ export function ToolResourcePicker({
               heading: lookup.result_heading,
               field: lookup.result_label,
               value: lookup.returns,
-              format: t(lookup.format === 'date' ? 'browserDate' : 'browserDecimal'),
+              format: t(
+                typeof lookup.format === 'object'
+                  ? 'browserManifest'
+                  : lookup.format === 'date'
+                    ? 'browserDate'
+                    : 'browserDecimal',
+              ),
             })}
           </p>
+          {typeof lookup.format === 'object' && (
+            <p className="[overflow-wrap:anywhere]">
+              {t('manifestControls', {
+                path: lookup.format.path,
+                version: lookup.format.version_label,
+                size: lookup.format.bytes_label,
+                digest: lookup.format.sha256_label,
+              })}
+            </p>
+          )}
           {lookup.location !== 'cloud_browser' && (
             <p>{t('localConfirmation', { echo: lookup.echo_label })}</p>
           )}

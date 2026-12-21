@@ -55,6 +55,20 @@ const lookupFields = z.strictObject({
 })
 const browserLookup = lookupFields.extend({
   location: z.literal('cloud_browser'),
+  format: z.union([
+    lookupFields.shape.format,
+    z.strictObject({
+      kind: z.literal('file_manifest'),
+      path: z
+        .string()
+        .max(512)
+        .regex(/^\/[a-zA-Z0-9_/-]*$/)
+        .refine((p) => !p.includes('//')),
+      version_label: browserLabel,
+      bytes_label: browserLabel,
+      sha256_label: browserLabel,
+    }),
+  ]),
   result_path: z
     .string()
     .max(512)
