@@ -617,6 +617,7 @@
     "approveProgram": "{name} · 第 {version} 版 · {entry}",
     "allInputs": "查看全部实参、版本依据和计费明细",
     "structuredInput": "结构化数据，可展开查看完整内容",
+    "originalsScope": "可选用本人已核准的暂存原件。每份只交给本次指定程序一次，原件不发给提参模型。请在批准前核对文件版本和工作区。",
     "approvalCase": "用例 {id} · 第 {number} 次",
     "approvalExpires": "有效至 {time}",
     "onceOnly": "这次决定只适用于本次调用。Codex 执行许可需另行办理。",

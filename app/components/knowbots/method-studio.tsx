@@ -1891,6 +1891,8 @@ function StudioForm({
                 csrfToken={csrfToken}
               />
               <FormalMethodExecution
+                key={JSON.stringify([actorId, detail.method_id, detail.revision])}
+                actorId={actorId}
                 methodId={detail.method_id}
                 requestId={anchorRequestId}
                 revision={detail.revision}

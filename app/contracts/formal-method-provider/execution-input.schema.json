@@ -63,6 +63,38 @@
       "title": "Budget",
       "type": "object"
     },
+    "CaseOriginals": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,48}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "repetition": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Repetition",
+          "type": "integer"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/ProgramOriginalRef"
+          },
+          "maxItems": 7,
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        }
+      },
+      "required": [
+        "case_id",
+        "repetition",
+        "files"
+      ],
+      "title": "CaseOriginals",
+      "type": "object"
+    },
     "ContainsAssertion": {
       "additionalProperties": false,
       "properties": {
@@ -361,6 +393,27 @@
       "title": "ProgramExcerpt",
       "type": "object"
     },
+    "ProgramOriginalRef": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "format": "uuid",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "basis": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "call_id",
+        "basis"
+      ],
+      "title": "ProgramOriginalRef",
+      "type": "object"
+    },
     "Runner": {
       "additionalProperties": false,
       "description": "谁跑这次测试（SDD 0046 第三节，decisions ⑯）：只有用户本人——跑在他接入的电脑、\n他选的工作区根目录、他的模型 key，他出钱。平台测试也在作者的账号下跑，平台的测试\n账号与测试电脑不再用于测试（10-28 起必填，原为可选、缺省是平台的测试账号）。",
@@ -424,6 +477,15 @@
         }
       ],
       "default": null
+    },
+    "originals": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CaseOriginals"
+      },
+      "maxItems": 50,
+      "title": "Originals",
+      "type": "array"
     }
   },
   "required": [

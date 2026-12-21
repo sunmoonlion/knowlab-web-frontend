@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { originalRef, programFileReceipt, programFile } from '@/lib/program-editor/originals'
 import {
   reviewComparisonSchema,
   formalValidationSchema,
@@ -131,6 +132,16 @@ export const formalSuiteInputSchema = z
 export const formalExecutionSpecSchema = z
   .object({
     suite: formalSuiteInputSchema,
+    originals: z
+      .array(
+        z.strictObject({
+          case_id: caseId,
+          repetition: z.int().min(1).max(10),
+          files: z.array(originalRef).min(1).max(7),
+        }),
+      )
+      .max(50)
+      .optional(),
     runner: z
       .object({
         kind: z.literal('user'),
@@ -158,6 +169,27 @@ export const formalExecutionSpecSchema = z
       v.suite.cases.some((c) => c.caller === 'model' || c.input.program_excerpt) ===
       (v.model_probe != null),
   )
+  .refine((v) => {
+    const files = new Set<string>()
+    const runs = new Set<string>()
+    return (v.originals ?? []).every((row) => {
+      const key = row.case_id + ':' + row.repetition
+      if (
+        runs.has(key) ||
+        !v.suite.cases.some(
+          (c) =>
+            c.case_id === row.case_id && c.caller !== 'model' && row.repetition <= c.repetitions,
+        )
+      )
+        return false
+      runs.add(key)
+      for (const f of row.files) {
+        if (files.has(f.call_id)) return false
+        files.add(f.call_id)
+      }
+      return true
+    })
+  })
 const duty = z.enum(['executor', 'reviewer'])
 const name = z.string().min(1).max(512)
 const cost = z
@@ -398,6 +430,7 @@ export const formalExecutionResultSchema = z
             verified_steps: partialReport.optional(),
             case_id: caseId,
             caller: z.enum(['host', 'model']).optional(),
+            program_files: z.array(programFileReceipt).min(1).max(7).optional(),
             program_trace: z
               .strictObject({
                 executor: z.enum(['runtime', 'codex']),
@@ -449,6 +482,15 @@ export const formalExecutionResultSchema = z
           .refine((v) => !v.program_trace || v.caller !== 'model')
           .refine(
             (v) =>
+              !v.program_files ||
+              (v.task_id &&
+                v.caller !== 'model' &&
+                (v.outcome !== 'succeeded' ||
+                  (v.program_trace &&
+                    v.program_files.every((row) => row.program_received_at && row.cleared_at)))),
+          )
+          .refine(
+            (v) =>
               v.caller === 'model' ||
               v.program_trace?.executor === 'codex' ||
               v.model_trace == null,
@@ -489,6 +531,27 @@ export const formalExecutionResultSchema = z
       )
     )
       return false
+    const calls = v.cases.flatMap((c) => c.program_files?.map((f) => f.call_id) ?? [])
+    if (new Set(calls).size !== calls.length) return false
+    for (const a of v.actions) {
+      const step = v.cases.find((c) => c.case_id === a.case_id && c.repetition === a.repetition)
+      const files = step?.program_files ?? []
+      if (files.length && !step?.program_trace) return false
+      const preview = z
+        .array(programFile)
+        .max(7)
+        .safeParse(a.subject.program_files ?? [])
+      if (
+        !preview.success ||
+        preview.data.length !== files.length ||
+        files.some(
+          (f, i) =>
+            f.cleared_at ||
+            Object.entries(preview.data[i]).some(([k, val]) => f[k as keyof typeof f] !== val),
+        )
+      )
+        return false
+    }
     const r = v.admission.receipt,
       e = r?.execution
     if (

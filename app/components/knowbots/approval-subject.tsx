@@ -2,11 +2,15 @@
 
 import { useTranslations } from 'next-intl'
 import { z } from 'zod'
+import { OriginalList } from '@/components/program-editor/shared/trial-originals'
+import { EditorMessages } from '@/components/program-editor/host'
+import { programFile } from '@/lib/program-editor/originals'
 import { programAccessSchema } from '@/contracts/formal-methods'
 import { TransferPreview } from './program-executor'
 
 const program = z.object({
   connection: z.string().min(1),
+  program_files: z.array(programFile).min(1).max(7).optional(),
   registered_source: z.object({
     kind: z.literal('registered_script'),
     version: z.string().min(1),
@@ -35,6 +39,11 @@ export function ApprovalSubject({ subject }: { subject: Record<string, unknown> 
         {t('approveProgram', { name: connection, version: source.version, entry: source.entry })}
       </strong>
       <TransferPreview transfer={data_transfer} />
+      {result.data.program_files && (
+        <EditorMessages>
+          <OriginalList items={result.data.program_files} />
+        </EditorMessages>
+      )}
       <dl className="divide-y">
         {Object.entries(inputs).map(([name, value]) => (
           <div key={name} className="flex flex-wrap items-baseline gap-x-3 py-2">

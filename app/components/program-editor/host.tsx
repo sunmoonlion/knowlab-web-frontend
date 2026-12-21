@@ -27,6 +27,19 @@ type Host = ReturnType<typeof candidateClient> & {
 }
 const Context = createContext<Host | null>(null)
 
+export function EditorMessages({ children }: { children: ReactNode }) {
+  const locale = useLocale()
+  const messages = useMessages()
+  return (
+    <NextIntlClientProvider
+      locale={locale}
+      messages={{ ...messages, ...(locale === 'zh-CN' ? zh : en) }}
+    >
+      {children}
+    </NextIntlClientProvider>
+  )
+}
+
 export function WorkshopHost({
   scope,
   id,
@@ -39,13 +52,9 @@ export function WorkshopHost({
   children: ReactNode
 }) {
   const locale = useLocale()
-  const messages = useMessages()
   const client = useMemo(() => candidateClient(scope, id), [scope, id])
   return (
-    <NextIntlClientProvider
-      locale={locale}
-      messages={{ ...messages, ...(locale === 'zh-CN' ? zh : en) }}
-    >
+    <EditorMessages>
       <Context.Provider
         value={{
           ...client,
@@ -58,7 +67,7 @@ export function WorkshopHost({
       >
         {children}
       </Context.Provider>
-    </NextIntlClientProvider>
+    </EditorMessages>
   )
 }
 export function useEditor() {

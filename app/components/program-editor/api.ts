@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { programFileOffer } from '@/lib/program-editor/originals'
 import { requestJson, ApiClientError } from '@/lib/common/api-client'
 import {
   toolProgramSchema,
@@ -74,15 +75,33 @@ export type CandidateState = z.infer<typeof envelope>
 export type Adoption = z.infer<typeof adoption>
 export type Scope = { methodId: string; revision: number; csrfToken: string; actorId: string }
 
+const editorPath = (method: string) =>
+  '/api/web/v1/method-drafts/' + encodeURIComponent(method) + '/program-editor'
+const filePage = z.strictObject({
+  items: z.array(programFileOffer).max(12),
+  after: z.uuid().nullable(),
+})
+export async function listTrialOriginals(method: string, revision: number, after: string | null) {
+  const query = new URLSearchParams({ revision: String(revision) })
+  if (after) query.set('after', after)
+  try {
+    return filePage.parse(
+      await requestJson(editorPath(method) + '/originals?' + query.toString(), { method: 'GET' }),
+    )
+  } catch (e) {
+    if (e instanceof ApiClientError) throw new WorkbenchError(e.problem.code, e.status)
+    throw e
+  }
+}
+
 async function exchange(scope: Scope, suffix: string, body: unknown, signal?: AbortSignal) {
   try {
-    const result = await requestJson(
-      '/api/web/v1/method-drafts/' +
-        encodeURIComponent(scope.methodId) +
-        '/program-editor' +
-        suffix,
-      { method: 'POST', body, csrfToken: scope.csrfToken, signal },
-    )
+    const result = await requestJson(editorPath(scope.methodId) + suffix, {
+      method: 'POST',
+      body,
+      csrfToken: scope.csrfToken,
+      signal,
+    })
     return envelope.parse(result)
   } catch (e) {
     if (e instanceof ApiClientError) throw new WorkbenchError(e.problem.code, e.status)

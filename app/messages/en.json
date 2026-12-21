@@ -617,6 +617,7 @@
     "approveProgram": "{name} · Version {version} · {entry}",
     "allInputs": "Inspect all inputs, version evidence and charges",
     "structuredInput": "Structured data. Expand for full details.",
+    "originalsScope": "You may select your approved temporary files. Each file goes only to this program for one run. The extraction model receives no files. Check the versions and workspace before approving.",
     "approvalCase": "Case {id} · Run {number}",
     "approvalExpires": "Expires {time}",
     "onceOnly": "Your decision applies to this call only. Codex permissions are handled separately.",

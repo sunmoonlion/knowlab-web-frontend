@@ -9,6 +9,10 @@ import { useEffect, useRef, useState } from 'react'
 import { TrialModelSettings, TrialModelReceipt } from './trial-model-settings'
 import { PartialTrialResult } from './partial-trial-result'
 import { ApprovalSubject } from './approval-subject'
+import { OriginalPicker, OriginalList } from '@/components/program-editor/shared/trial-originals'
+import { EditorMessages } from '@/components/program-editor/host'
+import { listTrialOriginals } from '@/components/program-editor/api'
+import type { OriginalRef } from '@/lib/program-editor/originals'
 import { Button } from '@/components/ui/button'
 import {
   formalExecutionSpecSchema,
@@ -39,6 +43,7 @@ const input = 'mt-1 w-full rounded border bg-background p-2 text-sm'
 const terminal = (r?: FormalExecutionResult) =>
   !!r && ['passed', 'failed', 'cancelled'].includes(r.status)
 type CaseEditor = {
+  originals?: OriginalRef[][]
   case_id: string
   caller: 'host' | 'model'
   model_prompt: string
@@ -70,6 +75,7 @@ const blank = (n: number, caller: CaseEditor['caller'] = 'host'): CaseEditor => 
 })
 
 export function FormalMethodExecution({
+  actorId,
   methodId,
   requestId,
   revision,
@@ -81,6 +87,7 @@ export function FormalMethodExecution({
   onResult,
   onActiveChange,
 }: {
+  actorId: string
   methodId: string
   requestId: string
   revision: number
@@ -249,7 +256,13 @@ export function FormalMethodExecution({
         setError('receipt_approval')
         return
       }
+      const originals = cases.flatMap((c) =>
+        (c.originals ?? []).flatMap((files, i) =>
+          files.length ? [{ case_id: c.case_id, repetition: i + 1, files }] : [],
+        ),
+      )
       const execution = formalExecutionSpecSchema.parse({
+        ...(originals.length ? { originals } : {}),
         suite: {
           ...suite,
           cases: cases.map((c) => ({
@@ -401,6 +414,7 @@ export function FormalMethodExecution({
                   onChange={(e) =>
                     update(i, {
                       caller: e.target.value as CaseEditor['caller'],
+                      originals: [],
                       ...(e.target.value === 'model' ? { rejection_code: 'approval_denied' } : {}),
                     })
                   }
@@ -565,7 +579,12 @@ export function FormalMethodExecution({
                   min={1}
                   max={10}
                   value={c.repetitions}
-                  onChange={(e) => update(i, { repetitions: Number(e.target.value) })}
+                  onChange={(e) =>
+                    update(i, {
+                      repetitions: Number(e.target.value),
+                      originals: c.originals?.slice(0, Math.max(0, Number(e.target.value))),
+                    })
+                  }
                 />
               </label>
               <label className="block">
@@ -579,6 +598,37 @@ export function FormalMethodExecution({
                   onChange={(e) => update(i, { minimum_passes: Number(e.target.value) })}
                 />
               </label>
+              {draft?.source?.kind === 'registered_script' && c.caller === 'host' && (
+                <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+                  <p>{t('originalsScope')}</p>
+                  <EditorMessages>
+                    {Array.from({ length: Math.min(c.repetitions, 10) }, (_, n) => (
+                      <section key={n} className="min-w-0 space-y-1">
+                        <p className="font-medium">
+                          {t('approvalCase', { id: c.case_id, number: n + 1 })}
+                        </p>
+                        <OriginalPicker
+                          owner={JSON.stringify([actorId, methodId, revision])}
+                          load={(after) => listTrialOriginals(methodId, revision, after)}
+                          selected={c.originals?.[n] ?? []}
+                          unavailable={cases.flatMap((row, index) =>
+                            (row.originals ?? []).flatMap((files, j) =>
+                              index === i && j === n ? [] : files.map((f) => f.call_id),
+                            ),
+                          )}
+                          choose={(selected) =>
+                            update(i, {
+                              originals: Array.from({ length: c.repetitions }, (_, j) =>
+                                j === n ? selected : (c.originals?.[j] ?? []),
+                              ),
+                            })
+                          }
+                        />
+                      </section>
+                    ))}
+                  </EditorMessages>
+                </div>
+              )}
               <Button
                 variant="outline"
                 disabled={cases.length === 1}
@@ -759,6 +809,13 @@ export function FormalMethodExecution({
                       csrfToken={csrfToken}
                       onReceived={() => void run.refetch()}
                     />
+                  )}
+                  {c.program_files && (
+                    <div className="[overflow-wrap:anywhere]">
+                      <EditorMessages>
+                        <OriginalList items={c.program_files} />
+                      </EditorMessages>
+                    </div>
                   )}
                   {c.program_trace && (
                     <div className="space-y-1 [overflow-wrap:anywhere]">

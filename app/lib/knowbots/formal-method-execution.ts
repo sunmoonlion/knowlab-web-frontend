@@ -89,6 +89,18 @@ function checked(
               p.case_id === c.case_id &&
               p.repetition === c.repetition &&
               ((p.caller ?? 'host') !== (c.caller ?? 'host') ||
+                (p.program_files &&
+                  (p.program_files.length !== c.program_files?.length ||
+                    p.program_files.some((file, i) => {
+                      const now = c.program_files?.[i]
+                      return (
+                        !now ||
+                        Object.entries(file).some(
+                          ([key, value]) =>
+                            value !== null && value !== now[key as keyof typeof now],
+                        )
+                      )
+                    }))) ||
                 (p.program_trace && !same(p.program_trace, c.program_trace))),
           ),
         )))
@@ -115,6 +127,17 @@ export async function startFormalExecution(
     r.suite.version !== execution.suite.version ||
     r.cases.some(
       (c) =>
+        (c.task_id &&
+          !same(
+            (c.program_files ?? []).map((f) => f.call_id).sort(),
+            (
+              execution.originals?.find(
+                (row) => row.case_id === c.case_id && row.repetition === c.repetition,
+              )?.files ?? []
+            )
+              .map((f) => f.call_id)
+              .sort(),
+          )) ||
         !execution.suite.cases.some(
           (expected) =>
             expected.case_id === c.case_id &&

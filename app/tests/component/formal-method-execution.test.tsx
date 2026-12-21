@@ -10,6 +10,7 @@ import { supportsOrchestrationExecution } from '@/lib/knowbots/formal-orchestrat
 import { orchestrationDraft } from '../fixtures/formal-orchestration'
 import {
   formalExecutionResultSchema,
+  formalExecutionSpecSchema,
   formalSuiteInputSchema,
 } from '@/contracts/formal-method-execution'
 import {
@@ -256,6 +257,7 @@ function page(
     onActiveChange = vi.fn()
   renderWith(
     <FormalMethodExecution
+      actorId="author"
       methodId={METHOD}
       requestId={REQUEST}
       revision={2}
@@ -637,6 +639,84 @@ it('loads the frozen inputs and assertions before editing the next suite version
     JSON.stringify(suite.cases[0].expected.assertions, null, 2),
   )
   expect(posts).toHaveLength(0)
+})
+
+it('limits each original to one author run outside the reusable suite', () => {
+  const original = { call_id: CALL, basis: 'a'.repeat(64) }
+  const selection = { case_id: 'case_1', repetition: 1, files: [original] }
+  const request = {
+    suite: { ...suite, cases: [{ ...suite.cases[0], repetitions: 2 }] },
+    originals: [selection],
+    runner: { kind: 'user', environment_id: ENV, workspace_root: '/work' },
+    timeout_seconds: 60,
+    max_wait_seconds: 60,
+    budget: { limit: '3.00', currency: 'CNY' },
+  }
+  const checked = formalExecutionSpecSchema.parse(request)
+  expect(checked.suite).not.toHaveProperty('originals')
+  for (const bad of [
+    { ...selection, repetition: 3 },
+    { ...selection, files: [{ ...original, path: '/private' }] },
+    { ...selection, case_id: 'other' },
+  ]) {
+    expect(formalExecutionSpecSchema.safeParse({ ...request, originals: [bad] }).success).toBe(
+      false,
+    )
+  }
+  expect(
+    formalExecutionSpecSchema.safeParse({
+      ...request,
+      originals: [selection, { ...selection, repetition: 2 }],
+    }).success,
+  ).toBe(false)
+})
+
+it('rejects approvals for substituted, unlisted or cleared originals', () => {
+  const sample = pending()
+  const file = {
+    call_id: METHOD,
+    workspace: ENV,
+    workspace_revision: REQUEST,
+    expires_at: '2099-01-01T00:00:00Z',
+    name: 'orders.csv',
+    version: 'v1',
+    sha256: 'a'.repeat(64),
+    bytes: 101,
+  }
+  const receipt = { ...file, program_received_at: null, cleared_at: null }
+  const row = {
+    ...sample.cases[0],
+    task_id: RUN,
+    program_files: [receipt],
+    program_trace: {
+      executor: 'runtime',
+      arguments_digest: DIGEST,
+      locked: ['message'],
+      lines: {},
+    },
+  }
+  const action = sample.actions[0]
+  const fixture = {
+    ...sample,
+    cases: [row],
+    actions: [{ ...action, subject: { ...action.subject, program_files: [file] } }],
+  }
+  expect(formalExecutionResultSchema.parse(fixture).cases[0].program_files).toEqual([receipt])
+  expect(formalExecutionResultSchema.safeParse({ ...fixture, actions: [action] }).success).toBe(
+    false,
+  )
+  for (const change of [
+    { sha256: 'b'.repeat(64) },
+    { workspace_revision: METHOD },
+    { cleared_at: '2026-12-21T00:00:00Z' },
+  ]) {
+    expect(
+      formalExecutionResultSchema.safeParse({
+        ...fixture,
+        cases: [{ ...row, program_files: [{ ...receipt, ...change }] }],
+      }).success,
+    ).toBe(false)
+  }
 })
 
 it('uses the host caller for a program and reviews the exact excerpt before extraction', async () => {
