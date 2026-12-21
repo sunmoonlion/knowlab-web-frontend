@@ -322,6 +322,9 @@ export function ToolResourcePicker({
             >
               {[
                 s.license_basis === 'pending' && t('licensePending'),
+                s.kind === 'registered_script' &&
+                  s.license_basis !== 'pending' &&
+                  t(s.license_basis === 'owner' ? 'ownProgram' : 'platformProgram'),
                 sourceList?.labels[i] &&
                   'recommended' in sourceList.labels[i] &&
                   sourceList.labels[i].recommended &&
@@ -342,6 +345,11 @@ export function ToolResourcePicker({
       {sourceList?.items.some((item) => item.license_basis === 'pending') && (
         <p role="status" className="text-muted-foreground text-sm">
           {t('licensePendingHint')}
+        </p>
+      )}
+      {selectedProgram && selectedAvailable && selectedProgram.license_basis !== 'owner' && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('platformReference')}
         </p>
       )}
       {selectedProgram && selectedAvailable && interfaceQuery.isFetching && (

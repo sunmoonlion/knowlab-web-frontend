@@ -676,6 +676,32 @@ describe('Method Studio & Author Method Directory', () => {
     },
   )
 
+  it('identifies a licensed platform edition and keeps reference separate from execution', async () => {
+    const { source, detail, program } = programFixture()
+    const edition = {
+      ...source,
+      license_basis: 'operator-source-license:platform@1:sha256:' + 'd'.repeat(64),
+    }
+    vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
+    vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
+      items: [edition],
+      labels: [{ title: program.name, purpose: program.purpose, category: '', recommended: false }],
+    })
+    const read = vi.spyOn(formalApi, 'toolProgram').mockResolvedValue(program)
+    const save = vi.spyOn(draftApi, 'patchMethodDraft')
+    renderWith(
+      <MethodStudioEditor actorId={REQUEST} methodId={REQUEST} resume={{}} csrfToken={CSRF} />,
+    )
+    fireEvent.click(await screen.findByRole('tab', { name: '2. ' + zh.studio.steps.procedure }))
+    await screen.findByRole('option', { name: /平台提供.*相隔天数/ })
+    fireEvent.change(screen.getByLabelText(zh.studio.selectBoundSource), {
+      target: { value: JSON.stringify(edition) },
+    })
+    expect(await screen.findByText(zh.studio.platformReference)).toBeVisible()
+    expect(read).toHaveBeenCalledWith(REQUEST, 1, edition)
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it.each(['runtime', 'codex'])(
     'reviews %s program fields before applying and blocks save after withdrawal',
     async (mode) => {
