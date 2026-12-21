@@ -328,6 +328,10 @@ export type StudioResume = {
   revision?: string
   version?: string
   execution?: string
+  program?: string
+  bound?: string
+  candidate?: string
+  draft_revision?: string
 }
 
 export function MethodStudioEditor({
@@ -345,7 +349,7 @@ export function MethodStudioEditor({
   const client = useQueryClient()
   const router = useRouter()
   const [stepTab, setStepTab] = useState<'contract' | 'procedure' | 'trial' | 'freeze'>(
-    resume.run ? 'trial' : 'contract',
+    resume.run ? 'trial' : resume.program ? 'procedure' : 'contract',
   )
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -626,6 +630,7 @@ function StudioForm({
     detail,
     stepTab === 'procedure' && raw.method_kind === 'tool',
     procedure,
+    resume.run ? {} : resume,
   )
   const { selectedSource, selectedProgram, programReady, program } = resource
   const saveContract = useMutation({

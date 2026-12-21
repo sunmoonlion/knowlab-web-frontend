@@ -34,8 +34,9 @@ export function useToolResource(
   detail: MethodDraftDetail,
   enabled: boolean,
   procedure: Partial<Direct> | null,
+  link: { program?: string; bound?: string; draft_revision?: string; candidate?: string },
 ) {
-  const [selectedSource, setSelectedSource] = useState<FormalSource | null>(detail.source ?? null)
+  const [choice, setSelectedSource] = useState<FormalSource | null>()
   const [appliedContract, setAppliedContract] = useState<string | null>(null)
 
   const sourcesQuery = useQuery({
@@ -48,6 +49,30 @@ export function useToolResource(
   })
 
   const sourceList = sourcesQuery.isError ? undefined : sourcesQuery.data
+  // A link is only a request to compare. Resolve its identity from this
+  // revision and the live authorized catalog, never from URL fields alone.
+  const original = detail.source
+  const matches =
+    original?.kind === 'registered_script' &&
+    original.source === link.program &&
+    original.version === link.bound &&
+    String(detail.revision) === link.draft_revision
+  const preview =
+    matches && link.candidate && Number(link.candidate) > Number(original.version)
+      ? sourceList?.items.find(
+          (s) =>
+            s.kind === 'registered_script' &&
+            s.source === original.source &&
+            s.version === link.candidate &&
+            s.license_basis !== 'pending',
+        )
+      : undefined
+  const expiredLink =
+    !!link.program &&
+    choice === undefined &&
+    sourcesQuery.isSuccess &&
+    (!matches || (!!link.candidate && !preview))
+  const selectedSource = choice === undefined ? (preview ?? original ?? null) : choice
   const selectedAvailable = isAvailable(sourceList?.items ?? [], selectedSource)
   const selectedProgram = selectedSource?.kind === 'registered_script' ? selectedSource : null
   const interfaceQuery = useQuery({
@@ -80,6 +105,9 @@ export function useToolResource(
     selectedProgram,
     program,
     programReady,
+    expiredLink,
+    preview: choice === undefined ? preview : undefined,
+    original,
     canSave:
       selectedAvailable &&
       sourcesQuery.isSuccess &&
@@ -150,6 +178,25 @@ export function ToolResourcePicker({
         </Button>
       </div>
       {sourcesQuery.isError && <p role="alert">{t('resourcesFailed')}</p>}
+      {resource.expiredLink && <p role="alert">{t('programLinkChanged')}</p>}
+      {resource.preview && resource.original && (
+        <div className="space-y-2 rounded border p-3 text-sm">
+          <p role="status">
+            {t('previewProgram', {
+              bound: resource.original.version,
+              candidate: resource.preview.version,
+            })}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => setSelectedSource(resource.original ?? null)}
+          >
+            {t('leavePreview')}
+          </Button>
+        </div>
+      )}
       <label className="block text-sm">
         {t('selectBoundSource')}
         <select
@@ -264,6 +311,7 @@ export function ToolResourcePicker({
           applied={programReady}
           onApply={(fields) => {
             if (!program.program_access) return
+            setSelectedSource(selectedProgram)
             setAppliedContract(hashKey([program.contract_digest, program.program_access]))
             setProcedure({
               kind: 'direct',

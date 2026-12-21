@@ -507,82 +507,126 @@ describe('Method Studio & Author Method Directory', () => {
     },
   )
 
+  function programFixture() {
+    const source = {
+      kind: 'registered_script',
+      source: REQUEST,
+      entry: 'days.py',
+      version: '2',
+      digest: 'sha256:' + 'e'.repeat(64),
+      license_basis: 'owner',
+      asset_id: null,
+      asset_revision: null,
+    } as const
+    const detail: draftApi.MethodDraftDetail = {
+      method_id: REQUEST,
+      request_id: null,
+      workdraft_id: REQUEST,
+      revision: 1,
+      draft_contract: {
+        archetype_id: 'S1',
+        method_kind: 'tool',
+        title: '日期差',
+        purpose: '计算间隔',
+        applies_when: [],
+        excludes: [],
+        expected_deliverables: [],
+        validation_rules: [],
+      },
+      projection: {
+        public_inputs: [],
+        what_to_return: [],
+        unconfirmed_paths: [],
+        missing_promise_sources: [],
+        ready_to_freeze: false,
+      },
+      public_contract: null,
+      definition_digest: null,
+      source: null,
+      allowed_callers: ['host'],
+      feedback: [],
+      provenance_verified: true,
+      provenance_issues: [],
+    }
+    const slot = {
+      description: '日期',
+      required: true,
+      schema: { type: 'string', format: 'date' },
+      meaning: {},
+      on_missing: 'fail',
+    }
+    const program = toolProgramSchema.parse({
+      name: '相隔天数',
+      purpose: '计算两个日期的天数差',
+      program_access: programAccess(['end_date', 'start_date'], '计算两个日期的天数差'),
+      source_id: REQUEST,
+      version: 2,
+      digest: source.digest,
+      entry: source.entry,
+      contract_digest: 'sha256:' + '1'.repeat(64),
+      kind: 'cli',
+      python: '3.13',
+      dependencies: [],
+      input_schema: {},
+      output_schema: {},
+      suggested: {
+        inputs: { start_date: slot, end_date: slot },
+        outputs: { days: { ...slot, description: '天数', schema: { type: 'integer' } } },
+      },
+    })
+    vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
+      vocab_version: '1',
+      domains: [],
+      presets: [],
+      archetypes: ['S1'],
+    })
+    return { source, detail, program }
+  }
+
+  it.each(['1', '2'])(
+    'checks the draft revision %s before previewing a newer version',
+    async (revision) => {
+      const { source, detail, program } = programFixture()
+      const original = { ...source, version: '1', digest: 'sha256:' + 'b'.repeat(64) }
+      vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue({ ...detail, source: original })
+      const save = vi.spyOn(draftApi, 'patchMethodDraft')
+      vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
+        items: [source, original],
+        labels: [null, null],
+      })
+      vi.spyOn(formalApi, 'toolProgram').mockImplementation(async (_id, _rev, pin) => ({
+        ...program,
+        version: Number(pin.version),
+        digest: pin.digest,
+      }))
+      const resume = { program: REQUEST, bound: '1', candidate: '2', draft_revision: revision }
+      renderWith(
+        <MethodStudioEditor
+          actorId={REQUEST}
+          methodId={REQUEST}
+          resume={resume}
+          csrfToken={CSRF}
+        />,
+      )
+      const t = zh.studio
+      if (revision === '1') {
+        expect(await screen.findByText(program.name + ' · v2')).toBeVisible()
+        expect(screen.getByRole('button', { name: t.saveProcedure })).toBeDisabled()
+        fireEvent.click(screen.getByRole('button', { name: t.leavePreview }))
+      } else {
+        expect(await screen.findByText(t.programLinkChanged)).toBeVisible()
+        expect(screen.queryByRole('button', { name: t.leavePreview })).toBeNull()
+      }
+      expect(await screen.findByText(program.name + ' · v1')).toBeVisible()
+      expect(save).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(['runtime', 'codex'])(
     'reviews %s program fields before applying and blocks save after withdrawal',
     async (mode) => {
-      const source = {
-        kind: 'registered_script',
-        source: REQUEST,
-        entry: 'days.py',
-        version: '2',
-        digest: 'sha256:' + 'e'.repeat(64),
-        license_basis: 'owner',
-        asset_id: null,
-        asset_revision: null,
-      } as const
-      const detail: draftApi.MethodDraftDetail = {
-        method_id: REQUEST,
-        request_id: null,
-        workdraft_id: REQUEST,
-        revision: 1,
-        draft_contract: {
-          archetype_id: 'S1',
-          method_kind: 'tool',
-          title: '日期差',
-          purpose: '计算间隔',
-          applies_when: [],
-          excludes: [],
-          expected_deliverables: [],
-          validation_rules: [],
-        },
-        projection: {
-          public_inputs: [],
-          what_to_return: [],
-          unconfirmed_paths: [],
-          missing_promise_sources: [],
-          ready_to_freeze: false,
-        },
-        public_contract: null,
-        definition_digest: null,
-        source: null,
-        allowed_callers: ['host'],
-        feedback: [],
-        provenance_verified: true,
-        provenance_issues: [],
-      }
-      const slot = {
-        description: '日期',
-        required: true,
-        schema: { type: 'string', format: 'date' },
-        meaning: {},
-        on_missing: 'fail',
-      }
-      const program = toolProgramSchema.parse({
-        name: '相隔天数',
-        purpose: '计算两个日期的天数差',
-        program_access: programAccess(['end_date', 'start_date'], '计算两个日期的天数差'),
-        source_id: REQUEST,
-        version: 2,
-        digest: source.digest,
-        entry: source.entry,
-        contract_digest: 'sha256:' + '1'.repeat(64),
-        kind: 'cli',
-        python: '3.13',
-        dependencies: [],
-        input_schema: {},
-        output_schema: {},
-        suggested: {
-          inputs: { start_date: slot, end_date: slot },
-          outputs: { days: { ...slot, description: '天数', schema: { type: 'integer' } } },
-        },
-      })
+      const { source, detail, program } = programFixture()
       vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
-      vi.spyOn(draftApi, 'fetchSlotVocabulary').mockResolvedValue({
-        vocab_version: '1',
-        domains: [],
-        presets: [],
-        archetypes: ['S1'],
-      })
       const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
         items: [source],
         labels: [
