@@ -1,4 +1,23 @@
 {
+  "programProposal": {
+    "heading": "③ Program proposals",
+    "current": "Saved v{version} · Draft revision {revision}",
+    "failed": "Reopen this draft to check the status of the proposal.",
+    "shared": "The reviewer may now compare v{version}.",
+    "pending": "The reviewer suggests v{version}. Your binding is unchanged.",
+    "withdrawn": "The suggestion for v{version} was withdrawn.",
+    "accepted": "Adopted v{version}. Review the wiring and test again.",
+    "rejected": "Declined v{version}. Your binding is unchanged.",
+    "void": "The proposal for v{version} expired.",
+    "stale": "The draft or mandate changed. Close the expired comparison before approving a new one.",
+    "compare": "Select v{version} below, check the interface, caller and edits, then return here to adopt and save.",
+    "accept": "Adopt v{version} and save step ③",
+    "decline": "Decline",
+    "close": "Close comparison and cancel pending proposal",
+    "boundary": "The assigned reviewer can compare names, purposes, input and output names, dependencies and callers. Code, samples and accounts stay private.",
+    "allow": "Allow comparison of v{from} and v{to}",
+    "select": "Select another version of this program below to share the pair."
+  },
   "grant": {
     "title": "Workshop authorization",
     "incubate": "Platform incubation",

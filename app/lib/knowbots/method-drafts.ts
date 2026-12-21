@@ -200,6 +200,7 @@ export async function patchMethodDraft(
     elements: Record<string, unknown>
     confirm_paths?: string[]
     installation?: [string, number]
+    program_proposal_id?: string
     program_contract_digest?: string
     program_access?: NonNullable<ToolProgram['program_access']>
     allowed_callers?: ('host' | 'model')[]

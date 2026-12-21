@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DeliveryOutputs } from '@/components/knowbots/delivery-outputs'
+import { ProgramProposal } from '@/components/knowbots/program-proposal'
+import * as http from '@/lib/common/api-client'
 import { MethodDirectory } from '@/components/knowbots/method-directory'
 import { MethodStudioEditor, MethodStudioHome } from '@/components/knowbots/method-studio'
 import { formalSourcesSchema, toolProgramSchema } from '@/contracts/formal-methods'
@@ -583,6 +585,49 @@ describe('Method Studio & Author Method Directory', () => {
     })
     return { source, detail, program }
   }
+
+  it('requires the exact proposed program and a separate author decision', async () => {
+    const { program, source } = programFixture()
+    const { source_id, version, digest, contract_digest } = program
+    const review = {
+      grant_id: REQUEST,
+      deadline: '2026-12-22T00:00:00Z',
+      request_version: 1,
+      revision: 4,
+      previous: REQUEST,
+      open: true,
+      candidate: { source_id, version, digest, contract_digest },
+      proposal: {
+        id: REQUEST,
+        state: 'pending',
+        reason: 'Check split orders',
+        proposed_at: '2026-12-21T00:00:00Z',
+      },
+    }
+    const call = vi.spyOn(http, 'requestJson').mockResolvedValue({ contract_version: 1, review })
+    const onAccept = vi.fn()
+    const props = {
+      methodId: REQUEST,
+      revision: 4,
+      original: { ...source, version: '1' },
+      program,
+      csrfToken: CSRF,
+      canAccept: true,
+      saving: false,
+      onAccept,
+    }
+    const mismatch = renderWith(
+      <ProgramProposal {...props} program={{ ...program, digest: 'sha256:' + '0'.repeat(64) }} />,
+    )
+    expect(await screen.findByRole('button', { name: '采纳 v2 并保存③' })).toBeDisabled()
+    mismatch.unmount()
+    renderWith(<ProgramProposal {...props} />)
+    const button = await screen.findByRole('button', { name: '采纳 v2 并保存③' })
+    expect(onAccept).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(onAccept).toHaveBeenCalledWith(REQUEST)
+    expect(call.mock.calls.every((a) => a[1] === undefined)).toBe(true)
+  })
 
   it.each(['1', '2'])(
     'checks the draft revision %s before previewing a newer version',

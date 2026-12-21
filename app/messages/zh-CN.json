@@ -1,4 +1,23 @@
 {
+  "programProposal": {
+    "heading": "③ 代孵版本提议",
+    "current": "已保存 v{version} · 工作稿修订 {revision}",
+    "failed": "无法确认提议状态，请重开工作稿核对。",
+    "shared": "已开放 v{version} 对照，等待经办人提议。",
+    "pending": "经办人提议采用 v{version}，绑定尚未更改。",
+    "withdrawn": "经办人已收回 v{version} 提议。",
+    "accepted": "已采纳 v{version}。请重新核对接线和试跑。",
+    "rejected": "未采纳 v{version}，原绑定不变。",
+    "void": "v{version} 提议已失效。",
+    "stale": "工作稿或委托已变化，原对照已失效。请收回后重新核准。",
+    "compare": "在下方选中 v{version}，核对接口、调用方式和本次修改后，回这里采纳并保存。",
+    "accept": "采纳 v{version} 并保存③",
+    "decline": "不采纳",
+    "close": "收回对照并作废待定提议",
+    "boundary": "本次代孵经办人可查看两版的名称、用途、输入与交付项、依赖和调用方式。源码、样例和账号不开放。",
+    "allow": "允许经办人对照 v{from} 和 v{to}",
+    "select": "在下方选择同一程序的另一版后，可单独开放这两版。"
+  },
   "grant": {
     "title": "工坊授权记录",
     "incubate": "委托平台代孵",

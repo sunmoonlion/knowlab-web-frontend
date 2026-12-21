@@ -47,6 +47,7 @@ import { FormalMethodExecution } from './formal-method-execution'
 import { DeliveryOutputs } from './delivery-outputs'
 import { useToolResource, ToolResourcePicker } from './tool-resource-picker'
 import { ProgramChecks } from './program-checks'
+import { ProgramProposal } from './program-proposal'
 import { TrialPermissions } from './trial-permissions'
 import { SelectionPanel } from './selection-panel'
 import { DraftMethodDirectory } from './method-directory'
@@ -641,7 +642,7 @@ function StudioForm({
   )
   const { selectedSource, selectedProgram, programReady, program } = resource
   const saveContract = useMutation({
-    mutationFn: (change: 'contract' | { procedure: RawObj }) => {
+    mutationFn: (change: 'contract' | { procedure: RawObj; proposalId?: string }) => {
       const paths = detail.projection.unconfirmed_paths
       const edit =
         change === 'contract'
@@ -666,7 +667,8 @@ function StudioForm({
             }
           : {
               revision: detail.revision,
-              elements: change,
+              elements: { procedure: change.procedure },
+              ...(change.proposalId ? { program_proposal_id: change.proposalId } : {}),
               ...(program?.program_access && programReady
                 ? {
                     program_contract_digest: program.contract_digest,
@@ -1349,6 +1351,20 @@ function StudioForm({
                   {tc(localChanges ? 'saveFirst' : 'intro')}
                 </p>
               </div>
+              {anchorRequestId && resource.original?.kind === 'registered_script' && (
+                <ProgramProposal
+                  methodId={detail.method_id}
+                  revision={detail.revision}
+                  csrfToken={csrfToken}
+                  original={resource.original}
+                  program={program}
+                  canAccept={!!procedure?.instructions?.trim() && resource.canSave}
+                  saving={saveContract.isPending}
+                  onAccept={(proposalId) =>
+                    procedure && saveContract.mutate({ procedure, proposalId })
+                  }
+                />
+              )}
               <ToolResourcePicker
                 resource={resource}
                 raw={raw}
