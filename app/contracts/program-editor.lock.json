@@ -24,7 +24,7 @@
     "lib/program-editor/originals.ts": "795a86e19f58992b4bc48b94b8ab406ec4b651968942dc13df1c7234de47d675",
     "lib/program-editor/samples.ts": "b410218d8af1ec5a55ff032f7ea1c7842f669af2850a9163ff138e48c46f7b8f",
     "lib/program-editor/sources.ts": "5bd6e5748f8129daed9691472ff4fe3d4347fd14920f611e262416f77c29404f",
-    "lib/program-editor/trials.ts": "a61935635fd75df6aaf22e6a9759ebed92feaf48445bb5a6e41d0090768e9166",
+    "lib/program-editor/trials.ts": "d982604fcedf57f4ceeb20d9692992b0856ffb816f4af5a501b6b830e57a476d",
     "contracts/provider-locks/program-environment.json": "f61d698a5dc25828bd9f7588986b13526cbd6d1fa01ea0953207553376d5b7bb",
     "components/program-editor/shared/zh-CN.json": "32a8321025dc5b95ffa5c6cb36dea80ccd5cccfb89c19dfe292895a6ec50ab65",
     "components/program-editor/shared/en.json": "23df7ff3db742829d9b7ba454fb1b74cd12d353245165a726e4202e3252f249b"
