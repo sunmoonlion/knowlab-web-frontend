@@ -785,14 +785,17 @@ export function FormalMethodExecution({
               <p role="status">
                 {t(`status.${result.status}`)} · {t('spent', { value: result.spent })}
               </p>
-              {result.program_charges && (
-                <p>
-                  {t('charges', {
-                    program: result.program_charges.program,
-                    model: result.program_charges.model,
-                  })}
-                </p>
-              )}
+              {result.program_charges &&
+                result.program_charges.program !== null &&
+                result.program_charges.model !== null && (
+                  <p>
+                    {t('charges', {
+                      program: result.program_charges.program,
+                      model: result.program_charges.model,
+                    })}
+                  </p>
+                )}
+              {result.program_charges?.pending && <p role="status">{t('chargesPending')}</p>}
               <p>{t('suiteVersion', { version: result.suite.version })}</p>
               {result.cases.map((c) => (
                 <div key={`${c.case_id}:${c.repetition}`} className="rounded border p-2 text-sm">

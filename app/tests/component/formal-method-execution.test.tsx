@@ -671,6 +671,57 @@ it('limits each original to one author run outside the reusable suite', () => {
   ).toBe(false)
 })
 
+it('keeps the failed case while a late program meter is reconciled by a read', async () => {
+  const row = {
+    ...value.cases[0],
+    task_id: RUN,
+    attempt_id: ENV,
+    status: 'failed',
+    outcome: 'unknown',
+    detail: 'Stopped before receipt',
+    program_trace: {
+      executor: 'runtime',
+      arguments_digest: DIGEST,
+      locked: ['message'],
+      lines: {},
+    },
+  }
+  const report = {
+    ...value,
+    cases: [row],
+    admission: { ...value.admission, status: 'failed' },
+    status: 'failed',
+    actions: [],
+    program_charges: { program: null, model: null, pending: true },
+  }
+  fetcher.mockImplementation(async () => Response.json(report))
+  page(true)
+  expect(await screen.findByText(t.chargesPending)).toBeVisible()
+  expect(screen.queryByText(/程序 [0-9]+/)).not.toBeInTheDocument()
+  Object.assign(report, {
+    spent: '0.04',
+    program_charges: { program: '0.040000', model: '0', pending: false },
+  })
+  fireEvent.click(screen.getByRole('button', { name: t.refresh }))
+  expect(await screen.findByText('程序 0.040000 元 · 模型 0 元')).toBeVisible()
+  expect(screen.queryByText(t.chargesPending)).not.toBeInTheDocument()
+  expect(screen.getByText('Stopped before receipt')).toBeVisible()
+  expect(fetcher.mock.calls.every(([, init]) => (init?.method ?? 'GET') === 'GET')).toBe(true)
+  for (const invalid of [
+    undefined,
+    { program: '0.03', model: '0.01', pending: false },
+    { program: '0.03999999999999999999999', model: '0', pending: false },
+    { program: null, model: '0', pending: true },
+    { program: null, model: null, pending: false },
+    { program: '0.04', model: '0' },
+    { program: 'other', model: '0', pending: false },
+  ]) {
+    expect(
+      formalExecutionResultSchema.safeParse({ ...report, program_charges: invalid }).success,
+    ).toBe(false)
+  }
+})
+
 it('rejects approvals for substituted, unlisted or cleared originals', () => {
   const sample = pending()
   const file = {

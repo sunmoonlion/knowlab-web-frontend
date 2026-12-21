@@ -411,6 +411,20 @@ export const branchDeliverySchema = z
   })
   .strict()
 
+const charge = cost.unwrap().max(64)
+
+// Do not round money via JavaScript Number when checking an original receipt.
+function matchesTotal(program: string, model: string, spent: string) {
+  const amounts = [program, model, spent]
+  if (amounts.some((value) => !charge.safeParse(value).success)) return false
+  const parts = amounts.map((value) => value.split('.'))
+  const width = Math.max(...parts.map(([, fraction]) => fraction?.length ?? 0))
+  const [a, b, total] = parts.map(([whole, fraction = '']) =>
+    BigInt(whole + fraction.padEnd(width, '0')),
+  )
+  return a + b === total
+}
+
 export const formalExecutionResultSchema = z
   .object({
     contract: z.literal('knowlab/formal-method-execution/v1'),
@@ -503,8 +517,14 @@ export const formalExecutionResultSchema = z
           ),
       )
       .max(50),
-    program_charges: z.strictObject({ program: cost.unwrap(), model: cost.unwrap() }).optional(),
-    spent: z.string().regex(/^[0-9]+(?:\.[0-9]+)?$/),
+    program_charges: z
+      .strictObject({
+        program: charge.nullable(),
+        model: charge.nullable(),
+        pending: z.boolean(),
+      })
+      .optional(),
+    spent: charge,
     currency: z.literal('CNY'),
     actions: z.array(formalExecutionActionSchema).max(50),
   })
@@ -552,6 +572,39 @@ export const formalExecutionResultSchema = z
       )
         return false
     }
+    const charges = v.program_charges
+    const traces = v.cases.flatMap((c) => c.program_trace ?? [])
+    if (charges) {
+      const extractionOnly =
+        !traces.length &&
+        v.status !== 'passed' &&
+        v.models?.roles.executor &&
+        !v.models.roles.reviewer &&
+        v.cases.some((c) => c.task_id && c.attempt_id)
+      if (
+        !['passed', 'failed', 'cancelled'].includes(v.status) ||
+        v.admission.status !== v.status ||
+        v.cases.some((c) => c.caller === 'model') ||
+        (!traces.length && !extractionOnly)
+      )
+        return false
+      if (charges.program === null || charges.model === null) {
+        if (
+          v.status === 'passed' ||
+          !charges.pending ||
+          charges.program !== null ||
+          charges.model !== null
+        )
+          return false
+      } else if (
+        !matchesTotal(charges.program, charges.model, v.spent) ||
+        (!traces.length && /[1-9]/.test(charges.program)) ||
+        (!extractionOnly &&
+          !traces.some((t) => t.executor === 'codex') &&
+          /[1-9]/.test(charges.model))
+      )
+        return false
+    } else if (traces.length && ['passed', 'failed', 'cancelled'].includes(v.status)) return false
     const r = v.admission.receipt,
       e = r?.execution
     if (

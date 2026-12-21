@@ -479,6 +479,7 @@
     "invalid": "请至少选择一个可提取的字段。标签须各不相同，不含冒号、等号或首尾空格。"
   },
   "formalExecution": {
+    "chargesPending": "费用待核，已记录的金额为估算。请刷新原试跑查看回执，无需重跑。",
     "charges": "程序 {program} 元 · 模型 {model} 元",
     "extraction": "Codex 从获准原文提参",
     "directProgram": "Runtime 按确认值直调，模型请求为 0 次",
@@ -610,7 +611,7 @@
     "verifyOnly": "尚未取得结果，请保留编号并刷新执行状态。",
     "changed": "本轮条件已变化，请重新核对模型和费用。",
     "nextVersion": "以此测试集编辑下一版本",
-    "spent": "已花费 {value} 元",
+    "spent": "已记录费用 {value} 元",
     "assertionPassed": "断言通过",
     "assertionFailed": "断言未通过",
     "businessApproval": "业务审批",

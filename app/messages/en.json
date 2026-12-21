@@ -479,6 +479,7 @@
     "invalid": "Choose at least one eligible field. Use distinct labels without colons, equals signs or leading or trailing spaces."
   },
   "formalExecution": {
+    "chargesPending": "Charges pending verification. Recorded amounts are estimates. Refresh this trial to check receipts without running it again.",
     "charges": "Program {program} CNY · Model {model} CNY",
     "extraction": "Codex extraction from approved text",
     "directProgram": "Runtime used confirmed inputs with zero model requests",
@@ -610,7 +611,7 @@
     "verifyOnly": "Result pending. Keep the run ID and refresh the status.",
     "changed": "Conditions changed. Check models and costs again.",
     "nextVersion": "Edit the next version of this suite",
-    "spent": "Spent CNY {value}",
+    "spent": "Recorded CNY {value}",
     "assertionPassed": "Assertion passed",
     "assertionFailed": "Assertion failed",
     "businessApproval": "Business approval",
