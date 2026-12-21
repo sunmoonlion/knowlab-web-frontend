@@ -556,6 +556,7 @@ describe('Method Studio & Author Method Directory', () => {
       on_missing: 'fail',
     }
     const program = toolProgramSchema.parse({
+      caller_limit: null,
       name: '相隔天数',
       purpose: '计算两个日期的天数差',
       program_access: programAccess(['end_date', 'start_date'], '计算两个日期的天数差'),
@@ -702,10 +703,16 @@ describe('Method Studio & Author Method Directory', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it.each(['runtime', 'codex'])(
-    'reviews %s program fields before applying and blocks save after withdrawal',
-    async (mode) => {
-      const { source, detail, program } = programFixture()
+  it.each([
+    ['runtime', null],
+    ['codex', null],
+    ['runtime', 'runtime'],
+    ['codex', 'codex'],
+  ] as const)(
+    'reviews %s program fields with caller limit %s and blocks save after withdrawal',
+    async (mode, caller_limit) => {
+      const { source, detail, program: version } = programFixture()
+      const program = { ...version, caller_limit }
       vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
       const resources = vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
         items: [source],
@@ -742,7 +749,14 @@ describe('Method Studio & Author Method Directory', () => {
       expect(save).not.toHaveBeenCalled()
       expect(screen.queryByRole('button', { name: zh.studio.addToolInputSlot })).toBeNull()
       const choice = screen.getByLabelText(zh.programExecutor.choose)
-      expect(choice).toHaveValue('runtime')
+      expect(choice).toHaveValue(caller_limit === 'codex' ? '' : 'runtime')
+      if (caller_limit === 'codex') {
+        expect(submit).toBeDisabled()
+        expect(screen.getByText(zh.programExecutor.priorRuntime)).toBeVisible()
+        expect(screen.getByRole('option', { name: zh.programExecutor.runtime })).toBeDisabled()
+      }
+      if (caller_limit === 'runtime')
+        expect(screen.getByRole('option', { name: zh.programExecutor.codex })).toBeDisabled()
       if (mode === 'codex') {
         fireEvent.change(choice, { target: { value: 'codex' } })
         expect(submit).toBeDisabled()
@@ -906,6 +920,7 @@ describe('Method Studio & Author Method Directory', () => {
       .spyOn(formalApi, 'toolResources')
       .mockResolvedValue({ items: [toolDetail.source!], labels: [null] })
     const program = toolProgramSchema.parse({
+      caller_limit: null,
       name: '平表核验',
       purpose: '核对差额',
       program_access: programAccess(['rows'], '核对差额'),

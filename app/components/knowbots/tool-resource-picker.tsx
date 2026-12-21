@@ -150,7 +150,7 @@ export function useToolResource(
       (!selectedProgram ||
         (programReady &&
           !!procedure?.inputs &&
-          validExtraction(procedure.inputs, procedure.program_extraction) &&
+          validExtraction(procedure.inputs, procedure.program_extraction, program.caller_limit) &&
           !interfaceQuery.isFetching)),
   }
 }
@@ -394,20 +394,25 @@ export function ToolResourcePicker({
           }}
         />
       )}
-      {selectedProgram && programReady && procedure?.kind === 'direct' && procedure.inputs && (
-        <ProgramExecutor
-          inputs={procedure.inputs}
-          plan={procedure.program_extraction}
-          onChange={(plan) =>
-            setProcedure({
-              ...(procedure as Direct),
-              program_extraction: plan,
-              ai_role: plan ? 'executor' : 'not_required',
-              max_model_turns: plan ? 1 : 0,
-            })
-          }
-        />
-      )}
+      {selectedProgram &&
+        program &&
+        programReady &&
+        procedure?.kind === 'direct' &&
+        procedure.inputs && (
+          <ProgramExecutor
+            callerLimit={program.caller_limit}
+            inputs={procedure.inputs}
+            plan={procedure.program_extraction}
+            onChange={(plan) =>
+              setProcedure({
+                ...(procedure as Direct),
+                program_extraction: plan,
+                ai_role: plan ? 'executor' : 'not_required',
+                max_model_turns: plan ? 1 : 0,
+              })
+            }
+          />
+        )}
       {lookup && selectedSource && (
         <section
           className="space-y-2 rounded-lg border p-3 text-sm break-words"

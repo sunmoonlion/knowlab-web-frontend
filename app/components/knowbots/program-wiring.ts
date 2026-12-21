@@ -63,7 +63,19 @@ export function eligible(slot: Inputs[string] | undefined) {
   )
 }
 
-export function validExtraction(inputs: Inputs, plan?: ProgramExtraction) {
+export function supportedCaller(
+  limit: ToolProgram['caller_limit'] | undefined,
+  plan?: ProgramExtraction,
+) {
+  return !limit || limit === (plan ? 'codex' : 'runtime')
+}
+
+export function validExtraction(
+  inputs: Inputs,
+  plan?: ProgramExtraction,
+  limit?: ToolProgram['caller_limit'],
+) {
+  if (!supportedCaller(limit, plan)) return false
   return (
     !plan ||
     (programExtractionSchema.safeParse(plan).success &&

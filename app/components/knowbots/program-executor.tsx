@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 import type { ProgramExtraction, ToolProgram } from '@/contracts/formal-methods'
-import { eligible, validExtraction } from './program-wiring'
+import { eligible, supportedCaller, validExtraction } from './program-wiring'
 
 type Inputs = NonNullable<ToolProgram['suggested']>['inputs']
 
@@ -39,10 +39,12 @@ export function TransferPreview({
 
 export function ProgramExecutor({
   inputs,
+  callerLimit,
   plan,
   onChange,
 }: {
   inputs: Inputs
+  callerLimit?: ToolProgram['caller_limit']
   plan?: ProgramExtraction
   onChange?: (value: ProgramExtraction | undefined) => void
 }) {
@@ -55,6 +57,7 @@ export function ProgramExecutor({
     (key) => !Object.hasOwn(inputs, key) || !eligible(inputs[key]),
   )
   const canExtract = names.some((key) => eligible(inputs[key]))
+  const supported = supportedCaller(callerLimit, plan)
   const change = (name: string, label: string | undefined) => {
     const anchors = { ...plan?.anchors }
     if (label === undefined) delete anchors[name]
@@ -64,16 +67,24 @@ export function ProgramExecutor({
   return (
     <fieldset className="min-w-0 space-y-2 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]">
       <legend className="px-1 font-medium">{t('title')}</legend>
+      {callerLimit && <p>{t(callerLimit === 'codex' ? 'onlyCodex' : 'onlyRuntime')}</p>}
       {onChange ? (
         <label className="block">
           {t('choose')}
           <select
             className="bg-background mt-1 block min-h-11 w-full rounded border p-2"
-            value={plan ? 'codex' : 'runtime'}
+            value={!supported ? '' : plan ? 'codex' : 'runtime'}
             onChange={(e) => onChange(e.target.value === 'runtime' ? undefined : { anchors: {} })}
           >
-            <option value="runtime">{t('runtime')}</option>
-            <option value="codex" disabled={!canExtract}>
+            {!supported && (
+              <option value="" disabled>
+                {t('chooseAgain')}
+              </option>
+            )}
+            <option value="runtime" disabled={callerLimit === 'codex'}>
+              {t('runtime')}
+            </option>
+            <option value="codex" disabled={!canExtract || callerLimit === 'runtime'}>
               {t('codex')}
             </option>
           </select>
@@ -81,9 +92,14 @@ export function ProgramExecutor({
       ) : (
         <strong>{t(plan ? 'codex' : 'runtime')}</strong>
       )}
-      <p>{t(plan ? 'instructions' : 'direct')}</p>
+      {supported ? (
+        <p>{t(plan ? 'instructions' : 'direct')}</p>
+      ) : (
+        <p role="alert">{t(plan ? 'priorCodex' : 'priorRuntime')}</p>
+      )}
       {!canExtract && <p>{t('noFields')}</p>}
-      {plan &&
+      {supported &&
+        plan &&
         names.map((name) => {
           if (!eligible(inputs[name])) return null
           const selected = Object.hasOwn(plan.anchors, name)

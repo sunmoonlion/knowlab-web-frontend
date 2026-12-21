@@ -516,6 +516,11 @@
     "business": "Business coverage"
   },
   "programExecutor": {
+    "onlyCodex": "This version requires Codex. Review the fields and evidence for extraction.",
+    "onlyRuntime": "This version requires Runtime. Verify the source of each input.",
+    "chooseAgain": "Confirm the call method for this version",
+    "priorCodex": "This version cannot use the prior Codex plan. Choosing Runtime will clear extraction labels.",
+    "priorRuntime": "Direct calls are unavailable. Choose Codex and specify the fields to extract from the source text.",
     "permission": "Required program permission",
     "use": "Purpose is {purpose}",
     "destination": "Send to the isolated environment at {destination}",

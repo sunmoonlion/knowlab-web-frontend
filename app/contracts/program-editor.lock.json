@@ -1,11 +1,11 @@
 {
   "provider": "knowbench-web-frontend",
   "files": {
-    "components/program-editor/shared/draft-diff.tsx": "e4278303102ab8cb8e6cda03fac3cbe52eefc2e7cd4682451517c1a5d7690755",
+    "components/program-editor/shared/draft-diff.tsx": "ec4c0415e655208cd4d9b6b53393301478b0fe0794f785222671a1d048aa9cc7",
     "components/program-editor/shared/explanation-permission.tsx": "f1a54907f033d08c437c3bbe7aa6c6f2fbb650f2fa3a06f92c721d2bbd229754",
     "components/program-editor/shared/pending-submission.ts": "962b8145e18de6af2523040c48376dfeb82ef73d1b9cc2c8b3bc583cce922c3c",
     "components/program-editor/shared/program-assistance.tsx": "b8d0cd0c666137d83cd992d06b2d39be257ec79fa3296c43f73f16ebbcdca420",
-    "components/program-editor/shared/program-editor.tsx": "5f63ef0408d205f885f6227f143f9a0d8f3d48455d4ec5c46c19cd02dbb48bb5",
+    "components/program-editor/shared/program-editor.tsx": "646d262b825239b71151e51e02f0b6f5945c8ef7f4f9b6287f091d106f43c666",
     "components/program-editor/shared/program-inspection.tsx": "a6a123e93bce63b8944f8f401d969b69475264484d7a7eeb9d4eff09459b745b",
     "components/program-editor/shared/program-launch.tsx": "44334383bae1bcfdf728bbab2cb10f212373a1c89108969f75d0eb0da0d09a03",
     "components/program-editor/shared/program-samples.tsx": "d27bf1d0c0d2cc523a1c82ca541df604b952c7366648e991c05d4353aa418dfb",
@@ -15,18 +15,18 @@
     "components/program-editor/shared/stream-warnings.tsx": "38a3e7519786e73ed285758ee4899cff80fa22489a1716bdf7671111f75b80c8",
     "components/program-editor/shared/trial-originals.tsx": "a7620f2927ca20662a0e89745cc93c88f24f554dd6163b1f1280340c59f9b80a",
     "components/program-editor/shared/turn-receipt.tsx": "bac96f41eb6a9f506dc852e5c6032c1992ee441401eadcdb91fc65f7ef970811",
-    "components/program-editor/shared/use-program-draft.ts": "4760b975743be2a2c078e3e1eda62d214800fd51f1dd683b6c9c3a4d2e355830",
+    "components/program-editor/shared/use-program-draft.ts": "00bfc060446ee3852c2ea335685474b40d5ba602825ab3199538cff3f423fc32",
     "lib/program-editor/assistance.ts": "60799be4177954f8c174c75daa801e1eb5da5d920721abe677f19b728c8843f1",
     "lib/program-editor/bounded-turn.ts": "6c71c67656a287f033f0423dc5d37021997cbef8192fc13faf4825c05c9fd81c",
-    "lib/program-editor/drafts.ts": "01e13d49eab2a9271d29dca466395f7ecb4cba0cc9c5dad412c282357ea3f325",
+    "lib/program-editor/drafts.ts": "4157114776bff7997449885d186110903614e71448522e9a372317c5165f1464",
     "lib/program-editor/inspection.ts": "0150b18893d016c5fdb1bb08c1ab0434e615b05fb333a00be0c3eddaab97b3ef",
     "lib/program-editor/launch.ts": "8adebb12bddfec6d6abf1cad2cc52e3bc173d9313ca39058fb1d295bcc02e7da",
     "lib/program-editor/originals.ts": "795a86e19f58992b4bc48b94b8ab406ec4b651968942dc13df1c7234de47d675",
     "lib/program-editor/samples.ts": "01db2bde00f2a7eeb829d1d75027b018527940e30917889ed1c02dba39c7e785",
-    "lib/program-editor/sources.ts": "3a684898cfbdec7f9a8460a236c9f60131ba2c0117834ff7607d01ca94f6c039",
+    "lib/program-editor/sources.ts": "fe88621c5e3c161301f3b57710a99f9465214bb12535eba7666ef01bd8dd1234",
     "lib/program-editor/trials.ts": "3f956967c7e177f8bb5818ff357416d249a62d95b45fcb7c987a7f0c70de0233",
     "contracts/provider-locks/program-environment.json": "f61d698a5dc25828bd9f7588986b13526cbd6d1fa01ea0953207553376d5b7bb",
-    "components/program-editor/shared/zh-CN.json": "bc4eee63221e5d1588982615ded1f08d11515898c26a68acb82dd8b311eea33f",
-    "components/program-editor/shared/en.json": "0355905f63d708dc1e23e39750755a7258514b958a220a00b9842d37164cea0a"
+    "components/program-editor/shared/zh-CN.json": "7540b27fc866e936bf3047635a8b40adb5ce6f00e0b57c267a0f3dd3ab14358b",
+    "components/program-editor/shared/en.json": "b9ff7d1c0d3a3df47e9ba42cd2d146aa110f80862381cc911c0341c0c298fa66"
   }
 }

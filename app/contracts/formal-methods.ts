@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { callerLimit } from '@/lib/program-editor/sources'
 
 // Provider: KnowLab formal_method.py / formal_method_admission.py.
 // Runtime admission and semantic validation remain server responsibilities.
@@ -653,6 +654,7 @@ export const programAccessSchema = permission.extend({
   resources: z.tuple([]),
 })
 export const toolProgramSchema = z.strictObject({
+  caller_limit: callerLimit.nullable(),
   program_access: programAccessSchema.nullable(),
   source_id: z.uuid(),
   version: z.number().int().positive(),

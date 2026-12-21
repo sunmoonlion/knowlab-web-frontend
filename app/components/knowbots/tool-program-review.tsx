@@ -56,6 +56,7 @@ export function ToolProgramReview({
 }) {
   const t = useTranslations('studio.programReview')
   const fields = program.suggested
+  const executor = useTranslations('programExecutor')
   const extraction = useExtractionReview(
     current,
     fields,
@@ -70,6 +71,9 @@ export function ToolProgramReview({
         {program.name} · v{program.version}
       </h4>
       <ProgramAccess access={program.program_access} />
+      {program.caller_limit && !applied && (
+        <p>{executor(program.caller_limit === 'codex' ? 'onlyCodex' : 'onlyRuntime')}</p>
+      )}
       {!program.program_access && <p>{program.purpose}</p>}
       <p className="break-all">
         {t(program.kind)} · {program.entry} · Python {program.python}

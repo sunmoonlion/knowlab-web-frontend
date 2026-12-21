@@ -70,6 +70,7 @@ export function AdoptionReview({
       <ProgramAccess access={program_access} />
       {extraction.notice}
       <ProgramExecutor
+        callerLimit={source.program_contract.caller_limit}
         inputs={suggested.inputs}
         plan={plan}
         onChange={(value) => setChoice({ plan: value })}
@@ -116,7 +117,7 @@ export function AdoptionReview({
         className="min-h-11"
         disabled={
           extraction.required ||
-          !validExtraction(suggested.inputs, plan) ||
+          !validExtraction(suggested.inputs, plan, source.program_contract.caller_limit) ||
           !instructions.trim() ||
           !stop_conditions.length ||
           stop_conditions.length > 30

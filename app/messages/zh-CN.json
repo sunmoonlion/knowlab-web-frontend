@@ -516,6 +516,11 @@
     "business": "业务覆盖"
   },
   "programExecutor": {
+    "onlyCodex": "本版仅支持 Codex 调用。请核对提参字段和原文依据。",
+    "onlyRuntime": "本版仅支持 Runtime 直调。请确认所有参数都有已核实的来源。",
+    "chooseAgain": "请确认本版的调用方式",
+    "priorCodex": "本版不支持原来的 Codex 提参。确认改为直调会清除提参标签。",
+    "priorRuntime": "本版不支持直调。选择 Codex 后还需指定从原文提取哪些参数。",
     "permission": "程序运行所需权限",
     "use": "用途为{purpose}",
     "destination": "发送到隔离环境 {destination}",
