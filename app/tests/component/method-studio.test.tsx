@@ -740,6 +740,86 @@ describe('Method Studio & Author Method Directory', () => {
     },
   )
 
+  it('counts one recommended version across distinct entries and rejects inconsistent pins', () => {
+    const { source, program } = programFixture()
+    const first = { ...source, entry: 'cli' }
+    const second = { ...source, entry: 'function:run' }
+    const label = { title: program.name, purpose: program.purpose, category: '', recommended: true }
+    const parse = (next: unknown, flag = true) =>
+      formalSourcesSchema.safeParse({
+        items: [first, next],
+        labels: [label, { ...label, recommended: flag }],
+      }).success
+    expect(parse(second)).toBe(true)
+    expect(parse(first)).toBe(false)
+    expect(parse(second, false)).toBe(false)
+    expect(parse({ ...second, version: '3' })).toBe(false)
+    expect(parse({ ...second, version: '3' }, false)).toBe(true)
+    expect(parse({ ...second, digest: 'sha256:' + 'b'.repeat(64) })).toBe(false)
+  })
+
+  it('explains and filters choices locally while preserving the selected operation and instructions', async () => {
+    const { source, detail, program } = programFixture()
+    const operation = { ...source, kind: 'mcp', source: 'mail', entry: 'receipt' } as const
+    const skill = {
+      ...source,
+      kind: 'skill_instruction',
+      source: 'checks',
+      entry: 'SKILL.md',
+    } as const
+    const blocked = { ...source, version: '3', license_basis: 'pending' }
+    const items = [operation, skill, source, blocked]
+    vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(detail)
+    const catalog = formalSourcesSchema.parse({
+      items,
+      labels: [
+        { title: '查询回执', purpose: '核对签收日期', category: '邮件' },
+        { title: '团队核对', purpose: '附上出处', category: '' },
+        { title: program.name, purpose: program.purpose, category: '', recommended: true },
+        { title: '尚待许可', purpose: program.purpose, category: '', recommended: false },
+      ],
+    })
+    const choices = vi.spyOn(formalApi, 'toolResources').mockResolvedValue(catalog)
+    for (const label of [
+      null,
+      { ...catalog.labels[1], recommended: true },
+      { ...catalog.labels[1], content: 'private' },
+    ]) {
+      expect(formalSourcesSchema.safeParse({ items: [skill], labels: [label] }).success).toBe(false)
+    }
+    const save = vi.spyOn(draftApi, 'patchMethodDraft')
+    const read = vi.spyOn(formalApi, 'toolProgram').mockResolvedValue(program)
+    renderWith(<MethodStudioEditor actorId={REQUEST} methodId={REQUEST} csrfToken={CSRF} />)
+    const t = zh.studio
+    fireEvent.click(await screen.findByRole('tab', { name: '2. ' + t.steps.procedure }))
+    const select = await screen.findByLabelText(t.selectBoundSource)
+    await screen.findByRole('option', { name: /查询回执/ })
+    fireEvent.change(select, { target: { value: JSON.stringify(catalog.items[0]) } })
+    const instructions = screen.getByLabelText(t.resourceInstructions)
+    fireEvent.change(instructions, { target: { value: '只看当前订单' } })
+    expect(screen.getByText(t.operationDuty)).toBeVisible()
+    fireEvent.click(screen.getByText(t.sourceHelp.question))
+    expect(screen.getByText(t.sourceHelp.examples.dates)).toBeVisible()
+    for (const key of ['skill', 'program', 'mcp', 'all'] as const) {
+      const filter = screen.getByRole('button', { name: t.sourceHelp.filters[key] })
+      fireEvent.click(filter)
+      expect(filter).toHaveAttribute('aria-pressed', 'true')
+      const version = screen.queryByRole('option', { name: /团队核对.*SKILL.md/ })
+      const offered = screen.queryByRole('option', { name: /相隔天数/ })
+      if (key === 'skill' || key === 'all') expect(version).toBeInTheDocument()
+      else expect(version).toBeNull()
+      if (key === 'program' || key === 'all') {
+        expect(offered).toHaveTextContent(t.recommendedVersion)
+        expect(screen.getByRole('option', { name: /尚待许可/ })).toBeDisabled()
+      } else expect(offered).toBeNull()
+      expect(select).toHaveValue(JSON.stringify(catalog.items[0]))
+      expect(instructions).toHaveValue('只看当前订单')
+    }
+    expect(choices).toHaveBeenCalledTimes(1)
+    expect(save).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('identifies a licensed platform edition and keeps reference separate from execution', async () => {
     const { source, detail, program } = programFixture()
     const edition = {

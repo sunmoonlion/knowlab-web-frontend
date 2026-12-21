@@ -14,6 +14,7 @@ import { ProgramSamples } from '@/components/program-editor/shared/program-sampl
 import { ProgramExecutor } from './program-executor'
 import { matchesProgram, validExtraction } from './program-wiring'
 import { ToolProgramReview } from './tool-program-review'
+import { ToolSourceSelect } from './tool-source-select'
 
 type Direct = Extract<FormalDefinition['procedure'], { kind: 'direct' }>
 type DraftOutput = {
@@ -253,110 +254,64 @@ export function ToolResourcePicker({
           </Button>
         </div>
       )}
-      <label className="block text-sm">
-        {t('selectBoundSource')}
-        <select
-          className="bg-background mt-1 w-full max-w-full min-w-0 rounded-md border px-3 py-2 text-sm"
-          disabled={sourcesQuery.isError || sourcesQuery.isFetching}
-          value={
-            selectedSource
-              ? JSON.stringify(
-                  sourceList?.items.find((item) => hashKey([item]) === hashKey([selectedSource])) ??
-                    selectedSource,
-                )
-              : ''
-          }
-          onChange={(e) => {
-            const picked =
-              sourceList?.items.find((s) => JSON.stringify(s) === e.target.value) ?? null
-            setSelectedSource(picked)
-            if (picked && picked.kind !== 'registered_script') {
-              setAppliedContract(null)
-              const instruction = picked.kind === 'skill_instruction'
-              const reuse = procedure?.implementation?.kind !== 'registered_script'
-              const scope = picked.browser ?? picked.local
-              setProcedure({
-                kind: 'direct',
-                instructions:
-                  procedure?.instructions || raw.purpose?.trim() || raw.title || picked.entry,
-                stop_conditions: procedure?.stop_conditions ?? [t('programReview.invalidInput')],
-                human_role: 'not_required',
-                ai_role: instruction ? 'executor' : 'not_required',
-                max_model_turns: instruction ? 1 : 0,
-                inputs: (reuse ? procedure?.inputs : null) ?? {
-                  [scope?.sends ?? 'query']: {
-                    description: scope?.input_label ?? '输入参数',
-                    schema: { type: 'string' },
-                    required: true,
-                    meaning: { domain_id: 'core.text.question', vocab_version: '1' },
-                    on_missing: 'fail',
-                  },
+      <ToolSourceSelect
+        resources={sourceList}
+        selected={selectedSource}
+        onPick={(picked) => {
+          setSelectedSource(picked)
+          if (picked && picked.kind !== 'registered_script') {
+            setAppliedContract(null)
+            const instruction = picked.kind === 'skill_instruction'
+            const reuse = procedure?.implementation?.kind !== 'registered_script'
+            const scope = picked.browser ?? picked.local
+            setProcedure({
+              kind: 'direct',
+              instructions:
+                procedure?.instructions || raw.purpose?.trim() || raw.title || picked.entry,
+              stop_conditions: procedure?.stop_conditions ?? [t('programReview.invalidInput')],
+              human_role: 'not_required',
+              ai_role: instruction ? 'executor' : 'not_required',
+              max_model_turns: instruction ? 1 : 0,
+              inputs: (reuse ? procedure?.inputs : null) ?? {
+                [scope?.sends ?? 'query']: {
+                  description: scope?.input_label ?? t('defaultInput'),
+                  schema: { type: 'string' },
+                  required: true,
+                  meaning: { domain_id: 'core.text.question', vocab_version: '1' },
+                  on_missing: 'fail',
                 },
-                outputs:
-                  (reuse ? procedure?.outputs : null) ??
-                  Object.fromEntries(
-                    (raw.expected_deliverables ?? []).map((d) => [
-                      d.promise_id,
-                      {
-                        description: d.summary,
-                        schema: d.expected_schema ?? { type: 'object' },
-                        required: d.delivery_mode === 'always',
-                        meaning: {
-                          domain_id: d.expected_domain_id ?? 'core.record.object',
-                          vocab_version: '1',
-                        },
-                        on_missing: 'fail',
+              },
+              outputs:
+                (reuse ? procedure?.outputs : null) ??
+                Object.fromEntries(
+                  (raw.expected_deliverables ?? []).map((d) => [
+                    d.promise_id,
+                    {
+                      description: d.summary,
+                      schema: d.expected_schema ?? { type: 'object' },
+                      required: d.delivery_mode === 'always',
+                      meaning: {
+                        domain_id: d.expected_domain_id ?? 'core.record.object',
+                        vocab_version: '1',
                       },
-                    ]),
-                  ),
-                implementation: {
-                  kind: picked.kind,
-                  source: picked.source,
-                  version: picked.version,
-                  digest: picked.digest,
-                  entry: picked.entry,
-                  ...(picked.browser ? { browser: picked.browser } : {}),
-                  ...(picked.local ? { local: picked.local } : {}),
-                  requirement_ids: [],
-                },
-              })
-            }
-          }}
-        >
-          <option value="">{t('chooseSourceOption')}</option>
-          {(sourceList?.items ?? []).map((s, i) => (
-            <option
-              key={JSON.stringify(s)}
-              value={JSON.stringify(s)}
-              disabled={s.license_basis === 'pending'}
-            >
-              {[
-                s.license_basis === 'pending' && t('licensePending'),
-                s.kind === 'registered_script' &&
-                  s.license_basis !== 'pending' &&
-                  t(s.license_basis === 'owner' ? 'ownProgram' : 'platformProgram'),
-                sourceList?.labels[i] &&
-                  'recommended' in sourceList.labels[i] &&
-                  sourceList.labels[i].recommended &&
-                  t('recommendedVersion'),
-                sourceList?.labels[i]?.title,
-                s.entry,
-                s.source,
-                'v' + s.version,
-                sourceList?.labels[i]?.purpose,
-                sourceList?.labels[i]?.category,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </option>
-          ))}
-        </select>
-      </label>
-      {sourceList?.items.some((item) => item.license_basis === 'pending') && (
-        <p role="status" className="text-muted-foreground text-sm">
-          {t('licensePendingHint')}
-        </p>
-      )}
+                      on_missing: 'fail',
+                    },
+                  ]),
+                ),
+              implementation: {
+                kind: picked.kind,
+                source: picked.source,
+                version: picked.version,
+                digest: picked.digest,
+                entry: picked.entry,
+                ...(picked.browser ? { browser: picked.browser } : {}),
+                ...(picked.local ? { local: picked.local } : {}),
+                requirement_ids: [],
+              },
+            })
+          }
+        }}
+      />
       {selectedProgram && selectedAvailable && selectedProgram.license_basis !== 'owner' && (
         <p role="status" className="text-muted-foreground text-sm">
           {t('platformReference')}

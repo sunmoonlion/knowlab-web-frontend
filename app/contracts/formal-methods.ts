@@ -628,18 +628,29 @@ export const formalSourcesSchema = z
     ),
   })
   .refine(({ items, labels }) => {
-    const recommended = new Set<string>()
+    const recommended = new Map<string, string>()
+    const versions = new Map<string, string>()
+    const entries = new Set<string>()
     return (
       items.length === labels.length &&
       items.every((entry, i) => {
         const label = labels[i]
         if (entry.kind === 'registered_script') {
           if (!label || !('recommended' in label)) return false
+          const version = JSON.stringify([entry.source, entry.version])
+          const pin = JSON.stringify([entry.digest, label])
+          const launch = JSON.stringify([version, entry.entry])
+          if (entries.has(launch) || (versions.has(version) && versions.get(version) !== pin))
+            return false
+          versions.set(version, pin)
+          entries.add(launch)
           if (!label.recommended) return true
-          if (entry.license_basis === 'pending' || recommended.has(entry.source)) return false
-          recommended.add(entry.source)
-          return true
+          if (entry.license_basis === 'pending') return false
+          if (!recommended.has(entry.source)) recommended.set(entry.source, entry.version)
+          return recommended.get(entry.source) === entry.version
         }
+        if (entry.kind === 'skill_instruction' || entry.kind === 'skill_script')
+          return !!label && !('recommended' in label)
         if (entry.kind === 'mcp') return !label || !('recommended' in label)
         return entry.kind !== 'registered_instruction' && !label
       })

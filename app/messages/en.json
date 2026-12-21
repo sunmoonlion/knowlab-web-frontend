@@ -1018,6 +1018,28 @@
     "saveAndConfirm": "Save and confirm contract fields",
     "savedNotice": "Saved contract fields in revision {revision}.",
     "toolSourceTitle": "③ Choose a resource for this tool",
+    "sourceHelp": {
+      "question": "What should I use for this step?",
+      "brief": "Use MCP for a service, a Skill for a workflow, or a program for a fixed calculation.",
+      "examples": {
+        "mail": "Choose MCP operations to look up a receipt in an inbox or retrieve data from a library. Pick the service and the specific operation.",
+        "checks": "Choose Skill versions to follow a team process for checking receipts, flagging conflicts and citing sources. Specify when to use the Skill.",
+        "dates": "Choose Use an existing program to calculate days between dates. Run it directly when both dates are confirmed. If a date is in a receipt, choose Codex extraction and check the date and its source before using the same version.",
+        "entry": "For a function or command-line tool (CLI), select its version and entry and check the inputs and outputs. Available modes depend on the version and permissions. You can also upload a script, write one or ask AI to draft one here."
+      },
+      "group": "Filter by resource type",
+      "filters": {
+        "all": "All",
+        "mcp": "MCP operations",
+        "skill": "Skill versions",
+        "program": "Use an existing program"
+      },
+      "current": "Current selection",
+      "empty": "No resources in this category. Check the method and skill center, then refresh here.",
+      "attached": "Script in a Skill"
+    },
+    "operationDuty": "This step calls the selected operation directly without a model request.",
+    "defaultInput": "Input parameter",
     "draftConflict": "Another window changed this draft. Your edits were not saved. Copy anything you want to keep, then reopen the draft to compare.",
     "programReview": {
       "heading": "Check the program version and interface",

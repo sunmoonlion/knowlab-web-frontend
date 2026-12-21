@@ -1385,7 +1385,13 @@ function StudioForm({
               )}
               {procedure && (!selectedProgram || programReady) && (
                 <p role="status">
-                  {t(procedure.ai_role === 'executor' ? 'executorDuty' : 'programDuty')}
+                  {t(
+                    procedure.ai_role === 'executor'
+                      ? 'executorDuty'
+                      : selectedProgram || selectedSource?.kind === 'skill_script'
+                        ? 'programDuty'
+                        : 'operationDuty',
+                  )}
                 </p>
               )}
 
