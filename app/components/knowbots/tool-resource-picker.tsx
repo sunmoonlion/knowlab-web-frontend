@@ -331,8 +331,8 @@ export function ToolResourcePicker({
           </p>
           {typeof lookup.format === 'object' && (
             <p className="[overflow-wrap:anywhere]">
-              {t('manifestControls', {
-                path: lookup.format.path,
+              {t('path' in lookup.format ? 'manifestControls' : 'localManifest', {
+                ...('path' in lookup.format ? { path: lookup.format.path } : {}),
                 version: lookup.format.version_label,
                 size: lookup.format.bytes_label,
                 digest: lookup.format.sha256_label,

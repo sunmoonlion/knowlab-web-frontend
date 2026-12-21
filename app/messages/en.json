@@ -964,6 +964,7 @@
     "browserResult": "On {path}, match “{heading}” to the original key. Return the key and {value} from “{field}” ({format}). Verify the source.",
     "browserDate": "date",
     "browserManifest": "File listing",
+    "localManifest": "Check the version, byte count and digest against “{version}”, “{size}” and “{digest}” in the approved window. Only the listing is returned.",
     "manifestControls": "Check the file link at {path} on the same site. Read the version, byte count and digest from “{version}”, “{size}” and “{digest}”. Only the listing is returned.",
     "browserDecimal": "decimal",
     "browserApproval": "Only operation conditions are saved. The operator selects a connection and approves each lookup. Stop on a mismatch.",

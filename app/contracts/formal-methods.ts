@@ -43,6 +43,12 @@ const browserLabel = z
   .max(120)
   .regex(/^[^\p{Cc}]+$/u)
 const browserField = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/)
+const manifestLabels = z.strictObject({
+  kind: z.literal('file_manifest'),
+  version_label: browserLabel,
+  bytes_label: browserLabel,
+  sha256_label: browserLabel,
+})
 const lookupFields = z.strictObject({
   action: z.literal('read_once'),
   input_label: browserLabel,
@@ -57,16 +63,12 @@ const browserLookup = lookupFields.extend({
   location: z.literal('cloud_browser'),
   format: z.union([
     lookupFields.shape.format,
-    z.strictObject({
-      kind: z.literal('file_manifest'),
+    manifestLabels.extend({
       path: z
         .string()
         .max(512)
         .regex(/^\/[a-zA-Z0-9_/-]*$/)
         .refine((p) => !p.includes('//')),
-      version_label: browserLabel,
-      bytes_label: browserLabel,
-      sha256_label: browserLabel,
     }),
   ]),
   result_path: z
@@ -78,6 +80,7 @@ const browserLookup = lookupFields.extend({
 })
 const pairedFields = lookupFields.extend({
   echo_label: browserLabel,
+  format: z.union([lookupFields.shape.format, manifestLabels]),
   policy_digest: z.string().regex(/^[a-f0-9]{64}$/),
 })
 const localLookup = z.discriminatedUnion('location', [

@@ -964,6 +964,7 @@
     "browserResult": "仅在 {path} 核对「{heading}」与原查询编号。回传编号和「{field}」对应的 {value}（{format}），另核来源。",
     "browserDate": "日期",
     "browserManifest": "原件清单",
+    "localManifest": "在已放行的窗口按「{version}」「{size}」「{digest}」核对文件版本、字节数和摘要。仅返回清单，不传文件。",
     "manifestControls": "核对同站 {path} 的文件链接，按「{version}」「{size}」「{digest}」读取版本、字节数和摘要。查询仅返回清单。",
     "browserDecimal": "数值",
     "browserApproval": "引用只保存操作条件。执行者须自行选择连接并逐次批准，结果不符时停止。",

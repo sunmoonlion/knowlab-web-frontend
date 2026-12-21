@@ -317,17 +317,28 @@ describe('Method Studio & Author Method Directory', () => {
     expect(fetcher.mock.calls.every(([url]) => String(url).endsWith('/cross-app/links'))).toBe(true)
   })
 
-  it.each(['cloud_browser', 'file_manifest', 'local_browser', 'local_desktop'] as const)(
+  it.each([
+    'cloud_browser',
+    'file_manifest',
+    'local_browser',
+    'local_desktop',
+    'local_manifest',
+  ] as const)(
     'references %s without a connection and stops on changed conditions',
     async (mode) => {
-      const location = mode === 'file_manifest' ? 'cloud_browser' : mode
-      const listing = {
+      const location =
+        mode === 'file_manifest'
+          ? 'cloud_browser'
+          : mode === 'local_manifest'
+            ? 'local_desktop'
+            : mode
+      const manifest = {
         kind: 'file_manifest',
-        path: '/export',
         version_label: '文件版本',
         bytes_label: '字节数',
         sha256_label: 'SHA-256',
       } as const
+      const listing = { ...manifest, path: '/export' }
       const fields = {
         action: 'read_once',
         input_label: '编号',
@@ -365,6 +376,9 @@ describe('Method Studio & Author Method Directory', () => {
           : {
               local: {
                 ...fields,
+                ...(mode === 'local_manifest'
+                  ? { format: manifest, result_label: '发货明细' }
+                  : {}),
                 policy_digest: 'a'.repeat(64),
                 echo_label: 'Reference',
                 ...(location === 'local_desktop'
@@ -437,6 +451,7 @@ describe('Method Studio & Author Method Directory', () => {
               : zh.studio.localApp,
       })
       expect(scope).toHaveTextContent('received')
+      if (mode === 'local_manifest') expect(scope).toHaveTextContent('在已放行的窗口按')
       if (mode === 'file_manifest') expect(scope).toHaveTextContent('核对同站 /export')
       expect(scope).toHaveTextContent(
         location === 'cloud_browser'
