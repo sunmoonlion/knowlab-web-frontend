@@ -144,6 +144,7 @@ export default function Workshop({
           afterReceipt={(trial) =>
             trial.state === 'succeeded' &&
             trial.comparison === 'matched' &&
+            trial.received_inputs?.length &&
             trial.expected &&
             'draft_id' in trial.source ? (
               <AdoptionReview
