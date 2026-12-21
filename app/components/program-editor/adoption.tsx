@@ -7,6 +7,7 @@ import { ProgramAccess, ProgramExecutor } from '@/components/knowbots/program-ex
 import { validExtraction } from '@/components/knowbots/program-wiring'
 import { PortReview, useExtractionReview } from '@/components/knowbots/tool-program-review'
 import type { MethodDraftDetail } from '@/lib/knowbots/method-drafts'
+import { launchKey, programEntries } from '@/lib/program-editor/launch'
 import type { TrialReceipt, TrialTarget } from '@/lib/program-editor/trials'
 import { type Adoption, type CandidateState } from './api'
 import { useEditor, RequestFailure } from './host'
@@ -48,13 +49,15 @@ export function AdoptionReview({
   if (!candidate) return <p role="status">{t('loading')}</p>
   const { suggested, source, contract_digest, program_access } = candidate
   if (!program_access) return <ProgramAccess access={null} />
-  if (
-    !suggested ||
-    source.digest !== pin.digest ||
-    source.program_contract.entrypoint.kind !== trial.entry
-  )
+  const contract = source.program_contract
+  const selected = contract.alternatives
+    ? programEntries(contract).find((row) => launchKey(row) === trial.entry_key)
+    : trial.entry_key
+      ? undefined
+      : contract.entrypoint
+  if (!suggested || source.digest !== pin.digest || !selected || selected.kind !== trial.entry)
     return <p role="alert">{t('incompatible')}</p>
-  const entry = source.program_contract.entrypoint.path
+  const entry = trial.entry_key ?? selected.path
   const stop_conditions = stop
     .split('\n')
     .map((s) => s.trim())
@@ -88,7 +91,7 @@ export function AdoptionReview({
           {t('contract')} · {contract_digest}
         </p>
         <pre className="max-h-64 overflow-auto text-xs whitespace-pre-wrap">
-          {JSON.stringify({ entry: source.program_contract.entrypoint, ...suggested }, null, 2)}
+          {JSON.stringify({ entry: selected, ...suggested }, null, 2)}
         </pre>
       </details>
       <label className="block">

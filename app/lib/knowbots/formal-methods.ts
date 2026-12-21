@@ -186,7 +186,11 @@ export async function toolProgram(methodId: string, revision: number, source: Fo
     !/^[1-9]\d{0,9}$/.test(source.version)
   )
     throw new KnowbotContractError()
-  const params = new URLSearchParams({ revision: String(revision), digest: source.digest })
+  const params = new URLSearchParams({
+    revision: String(revision),
+    digest: source.digest,
+    entry: source.entry,
+  })
   const program = parseFormalReply(
     toolProgramSchema,
     await requestJson(

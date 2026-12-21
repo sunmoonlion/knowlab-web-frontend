@@ -1063,6 +1063,7 @@
     "platformProgram": "Provided by the platform",
     "platformReference": "You may reference this platform version in this tool draft. Check trial permissions in the method and skill center. A reference cannot authorize a commissioned run.",
     "programLinkChanged": "The draft, binding or available versions changed. Check the current draft before choosing a version.",
+    "chooseEntry": "This version has several entries. Choose one to compare.",
     "newerProgram": "New version available · Review v{version}",
     "previewProgram": "This draft still uses v{bound}. You are previewing v{candidate}. Review the fields and save explicitly to switch versions.",
     "leavePreview": "Cancel preview and return to the original",

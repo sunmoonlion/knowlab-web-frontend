@@ -1063,6 +1063,7 @@
     "platformProgram": "平台提供",
     "platformReference": "可在当前工具稿引用这个平台版本。试跑权限请到方法技能管理中心查看。引用不授予正式委托执行权。",
     "programLinkChanged": "工作稿、原绑定或可选版本有变化。已按本人当前权限打开原稿，请重新核对。",
+    "chooseEntry": "这个版本有多个入口，请选择要对比的入口。",
     "newerProgram": "有新版，查看 v{version} 的变化",
     "previewProgram": "工作稿仍绑定 v{bound}，正在试看 v{candidate}。核对接线并主动保存后才会换版。",
     "leavePreview": "放弃试用，返回原版",

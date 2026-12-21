@@ -588,7 +588,7 @@ describe('Method Studio & Author Method Directory', () => {
 
   it('requires the exact proposed program and a separate author decision', async () => {
     const { program, source } = programFixture()
-    const { source_id, version, digest, contract_digest } = program
+    const { source_id, version, digest, contract_digest, entry } = program
     const review = {
       grant_id: REQUEST,
       deadline: '2026-12-22T00:00:00Z',
@@ -596,7 +596,7 @@ describe('Method Studio & Author Method Directory', () => {
       revision: 4,
       previous: REQUEST,
       open: true,
-      candidate: { source_id, version, digest, contract_digest },
+      candidate: { source_id, version, digest, contract_digest, entry },
       proposal: {
         id: REQUEST,
         state: 'pending',
@@ -621,6 +621,11 @@ describe('Method Studio & Author Method Directory', () => {
     )
     expect(await screen.findByRole('button', { name: '采纳 v2 并保存③' })).toBeDisabled()
     mismatch.unmount()
+    const other = renderWith(
+      <ProgramProposal {...props} program={{ ...program, entry: 'function:other' }} />,
+    )
+    expect(await screen.findByRole('button', { name: '采纳 v2 并保存③' })).toBeDisabled()
+    other.unmount()
     renderWith(<ProgramProposal {...props} />)
     const button = await screen.findByRole('button', { name: '采纳 v2 并保存③' })
     expect(onAccept).not.toHaveBeenCalled()
@@ -629,9 +634,13 @@ describe('Method Studio & Author Method Directory', () => {
     expect(call.mock.calls.every((a) => a[1] === undefined)).toBe(true)
   })
 
-  it.each(['1', '2'])(
-    'checks the draft revision %s before previewing a newer version',
-    async (revision) => {
+  it.each([
+    ['1', false],
+    ['2', false],
+    ['1', true],
+  ] as const)(
+    'checks revision %s and asks before previewing ambiguous entries (%s)',
+    async (revision, multiple) => {
       const { source, detail, program } = programFixture()
       const original = { ...source, version: '1', digest: 'sha256:' + 'b'.repeat(64) }
       const inputs = program.suggested!.inputs
@@ -657,8 +666,10 @@ describe('Method Studio & Author Method Directory', () => {
       vi.spyOn(draftApi, 'fetchMethodDraft').mockResolvedValue(old)
       const save = vi.spyOn(draftApi, 'patchMethodDraft')
       vi.spyOn(formalApi, 'toolResources').mockResolvedValue({
-        items: [source, original],
-        labels: [null, null],
+        items: multiple
+          ? [source, { ...source, entry: 'function:other' }, original]
+          : [source, original],
+        labels: multiple ? [null, null, null] : [null, null],
       })
       const samples = vi.spyOn(formalApi, 'loadToolSamples').mockReturnValue(async (query) => ({
         query,
@@ -688,7 +699,12 @@ describe('Method Studio & Author Method Directory', () => {
         />,
       )
       const t = zh.studio
-      if (revision === '1') {
+      if (multiple) {
+        expect(await screen.findByText(t.chooseEntry)).toBeVisible()
+        expect(await screen.findByText(program.name + ' · v1')).toBeVisible()
+        expect(screen.queryByText(program.name + ' · v2')).toBeNull()
+        expect(screen.getByRole('button', { name: /function:other/ })).toBeEnabled()
+      } else if (revision === '1') {
         expect(await screen.findByText(program.name + ' · v2')).toBeVisible()
         expect(screen.getByRole('button', { name: t.saveProcedure })).toBeDisabled()
         fireEvent.click(screen.getByRole('button', { name: t.leavePreview }))
@@ -699,7 +715,9 @@ describe('Method Studio & Author Method Directory', () => {
       expect(await screen.findByText(program.name + ' · v1')).toBeVisible()
       expect(screen.getByLabelText(zh.programExecutor.choose)).toHaveValue('codex')
       fireEvent.click(
-        screen.getByRole('button', { name: t.newerProgram.replace('{version}', '2') }),
+        screen.getByRole('button', {
+          name: t.newerProgram.replace('{version}', '2') + (multiple ? ' · ' + source.entry : ''),
+        }),
       )
       const apply = await screen.findByRole('button', { name: t.programReview.apply })
       expect(samples).toHaveBeenCalledWith(old.method_id, old.revision)

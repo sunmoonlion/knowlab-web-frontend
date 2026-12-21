@@ -9,6 +9,7 @@ import type { ToolProgram, FormalSource } from '@/contracts/formal-methods'
 
 const pin = z.strictObject({
   source_id: z.uuid(),
+  entry: z.string().min(1).max(200),
   version: z.number().int().positive(),
   digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   contract_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
@@ -37,8 +38,8 @@ const reply = z.strictObject({
 })
 const rejection = z.strictObject({ contract_version: z.literal(1), proposal_id: z.uuid() })
 
-function identity({ source_id, version, digest, contract_digest }: ToolProgram) {
-  return { source_id, version, digest, contract_digest }
+function identity({ source_id, version, digest, contract_digest, entry }: ToolProgram) {
+  return { source_id, version, digest, contract_digest, entry }
 }
 
 export function ProgramProposal({
@@ -85,6 +86,7 @@ export function ProgramProposal({
     !!candidate &&
     !!program &&
     candidate.source_id === program.source_id &&
+    candidate.entry === program.entry &&
     candidate.version === program.version &&
     candidate.digest === program.digest &&
     candidate.contract_digest === program.contract_digest
@@ -137,7 +139,9 @@ export function ProgramProposal({
       {review.open ? (
         <>
           {candidate ? (
-            <p>{t(proposal?.state ?? 'shared', { version: candidate.version })}</p>
+            <p>
+              {t(proposal?.state ?? 'shared', { version: candidate.version })} · {candidate.entry}
+            </p>
           ) : (
             <p>{t('stale')}</p>
           )}

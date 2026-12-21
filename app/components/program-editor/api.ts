@@ -270,17 +270,22 @@ export function candidateClient(scope: Scope, id: string) {
     async reviewTrial(sample: trial.TrialSample, csrf: string) {
       checkSession(csrf)
       const offer = await run(
-        trial.offer.refine((r) => r.trial_id === sample.trial_id),
+        trial.offer.refine(
+          (r) => r.trial_id === sample.trial_id && r.entry_key === sample.entry_key,
+        ),
         { action: 'review_trial', body: sample },
       )
       return { sample, offer }
     },
     approveTrial({ sample, offer }: trial.TrialReview, csrf: string) {
       checkSession(csrf)
-      return run(receipt(sample, sample.trial_id), {
-        action: 'approve_trial',
-        body: { ...sample, basis: offer.basis },
-      })
+      return run(
+        receipt(sample, sample.trial_id).refine((r) => r.entry_key === sample.entry_key),
+        {
+          action: 'approve_trial',
+          body: { ...sample, basis: offer.basis },
+        },
+      )
     },
     readTrial(target: trial.TrialTarget, cursor?: trial.TrialCursor) {
       const schema = receipt(target, cursor?.trial_id)
@@ -293,12 +298,15 @@ export function candidateClient(scope: Scope, id: string) {
     },
     stopTrial(row: trial.TrialReceipt, csrf: string) {
       checkSession(csrf)
-      return run(receipt(row.source, row.trial_id), {
-        action: 'stop',
-        body: row.source,
-        trial_id: row.trial_id,
-        stop: { attempt_id: row.attempt_id },
-      })
+      return run(
+        receipt(row.source, row.trial_id).refine((r) => r.entry_key === row.entry_key),
+        {
+          action: 'stop',
+          body: row.source,
+          trial_id: row.trial_id,
+          stop: { attempt_id: row.attempt_id },
+        },
+      )
     },
     explanationPermission(key: string, body: assistance.PermissionCommand, csrf: string) {
       checkSession(csrf)

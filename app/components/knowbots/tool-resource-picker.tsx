@@ -70,18 +70,21 @@ export function useToolResource(
             s.license_basis !== 'pending',
         )
       : []
-  const preview =
-    matches && link.candidate ? newer.find((s) => s.version === link.candidate) : undefined
+  const linked = matches && link.candidate ? newer.filter((s) => s.version === link.candidate) : []
+  const preview = linked.length === 1 ? linked[0] : undefined
+  const latest = Math.max(0, ...newer.map((row) => Number(row.version)))
+  const upgrades = newer.filter((row) => Number(row.version) === latest)
   const expiredLink =
     !!link.program &&
     choice === undefined &&
     sourcesQuery.isSuccess &&
-    (!matches || (!!link.candidate && !preview))
+    (!matches || (!!link.candidate && linked.length === 0))
   const selectedSource = choice === undefined ? (preview ?? original ?? null) : choice
   const stillBound =
     original?.kind === 'registered_script' &&
     procedure?.implementation?.source === original.source &&
-    procedure.implementation.version === original.version
+    procedure.implementation.version === original.version &&
+    procedure.implementation.entry === original.entry
   const selectedAvailable = isAvailable(sourceList?.items ?? [], selectedSource)
   const selectedProgram = selectedSource?.kind === 'registered_script' ? selectedSource : null
   const interfaceQuery = useQuery({
@@ -115,6 +118,7 @@ export function useToolResource(
     program,
     programReady,
     expiredLink,
+    chooseEntry: choice === undefined && linked.length > 1,
     samples:
       original?.kind === 'registered_script' &&
       program &&
@@ -125,6 +129,7 @@ export function useToolResource(
             scope: detail.workdraft_id + ':' + detail.revision,
             from: {
               source_id: original.source,
+              entry: original.entry,
               version: Number(original.version),
               digest: original.digest,
             },
@@ -136,12 +141,14 @@ export function useToolResource(
       stillBound &&
       selectedAvailable &&
       newer.find((item) => hashKey([item]) === hashKey([selectedProgram])),
-    upgrade:
+    upgrades:
       stillBound &&
       selectedProgram?.source === original.source &&
       selectedProgram.version === original.version
-        ? newer.sort((a, b) => Number(b.version) - Number(a.version))[0]
-        : undefined,
+        ? linked.length > 1
+          ? linked
+          : upgrades
+        : [],
     original,
     canSave:
       selectedAvailable &&
@@ -214,17 +221,20 @@ export function ToolResourcePicker({
       </div>
       {sourcesQuery.isError && <p role="alert">{t('resourcesFailed')}</p>}
       {resource.expiredLink && <p role="alert">{t('programLinkChanged')}</p>}
-      {resource.upgrade && (
+      {resource.chooseEntry && <p>{t('chooseEntry')}</p>}
+      {resource.upgrades.map((item) => (
         <Button
+          key={hashKey([item])}
           type="button"
           variant="outline"
-          className="min-h-11"
+          className="min-h-11 max-w-full [overflow-wrap:anywhere] whitespace-normal"
           disabled={sourcesQuery.isFetching}
-          onClick={() => setSelectedSource(resource.upgrade)}
+          onClick={() => setSelectedSource(item)}
         >
-          {t('newerProgram', { version: resource.upgrade.version })}
+          {t('newerProgram', { version: item.version })}
+          {resource.upgrades.length > 1 && ' · ' + item.entry}
         </Button>
-      )}
+      ))}
       {resource.preview && resource.original && (
         <div className="space-y-2 rounded border p-3 text-sm">
           <p role="status">

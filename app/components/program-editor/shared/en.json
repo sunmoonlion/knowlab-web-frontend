@@ -9,6 +9,11 @@
       "hint": "This sets a limit for this version. Check inputs, wiring and permissions in workshop step ③. Runtime-only versions are unavailable as Codex tools in chat and work."
     },
     "launch": {
+      "add": "Add entry",
+      "number": "Entry {number}",
+      "remove": "Remove entry {number}",
+      "choose": "Choose an entry for this trial",
+      "shared": "These entries share one file, input and output contract. Use at most one CLI and one script entry, and distinct function names.",
       "title": "Launch type",
       "script_file": "Script file",
       "cli": "Command line (CLI)",
@@ -207,6 +212,8 @@
   },
   "programTrial": {
     "samples": {
+      "entry": "Trial entry · {entry}",
+      "otherEntry": "This trial used another entry. It does not verify {entry}.",
       "title": "Compare trial samples",
       "scope": "Only your isolated center trials appear here. Browse earlier trials separately for each version. Even if one sample matches, verify the tool in Studio step ④.",
       "none": "No trial to review for this version.",
